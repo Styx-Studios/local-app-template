@@ -13,6 +13,7 @@
 #        com.localapp.app            -> com.<id>.app
 #        LOCALAPP                    -> <ID em maiusculas>   (env vars, <PREFIX>_TITLEBAR)
 #        Local App                   -> <Name>                 (display)
+#        LocalApp                    -> <Name sem espacos>     (struct, ids do WiX, chave de registro)
 #        localapp                    -> <id>                   (crate, binario, prefixo das crates)
 #   4. Gera GUIDs NOVOS para o MSI (UpgradeCode e Component GUIDs) - nunca reusa os do molde.
 #   5. Marca de novo como executaveis (git add --chmod=+x) os scripts que o molde tem com modo 755:
@@ -42,6 +43,8 @@ if ($Repo -notmatch '^[A-Za-z0-9._-]+$') { throw "Repo invalido: '$Repo' (so o n
 
 $IdUpper = ($Id.ToUpperInvariant() -replace '-', '')
 $Name_ = $Name.Trim()
+# CamelCase for code and installer identifiers (struct LocalApp, WiX ids, Software\Anon5T4R\LocalApp).
+$NameCamel = ($Name_ -replace '[^A-Za-z0-9]', '')
 # Ordered pairs (not a hashtable: PowerShell compares a hashtable's keys case-insensitively, and
 # LOCALAPP and localapp are two different replacements).
 $replacements = @(
@@ -50,6 +53,7 @@ $replacements = @(
   @('com.localapp.app', "com.$Id.app"),
   @('LOCALAPP', $IdUpper),
   @('Local App', $Name_),
+  @('LocalApp', $NameCamel),
   @('localapp', $Id)
 )
 
