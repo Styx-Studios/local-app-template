@@ -14,7 +14,7 @@ section: utils
 priority: optional
 maintainer: ${LOCALAPP_MAINTAINER}
 vendor: Local App contributors
-homepage: https://github.com/Anon5T4R/local-app-template
+homepage: https://github.com/Styx-Studios/local-app-template
 license: MIT OR Apache-2.0
 description: |-
   Desktop template of the Local suite: Rust + egui window, About window with an

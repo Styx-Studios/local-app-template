@@ -40,7 +40,7 @@ OPTIONS:
       --version    print the version and exit
 
 The interface language follows the system's; the About window (Help menu) lets you pick another
-one and checks for updates. Updates install from the GitHub releases of Anon5T4R/local-app-template.
+one and checks for updates. Updates install from the GitHub releases of Styx-Studios/local-app-template.
 ";
 
 fn main() -> eframe::Result {

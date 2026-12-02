@@ -4,18 +4,20 @@
 #   powershell -File scripts/nascer-app.ps1 -Id localkeys -Name "Local Keys" -Repo Local-Keys
 #
 # O que faz:
-#   1. Valida o id (nome maquina: minusculo, digitos e '-') e recusa colisao com pecas da suíte.
+#   1. Valida o id (nome maquina: minusculo, digitos e '-') e recusa colisao com pecas da suite.
 #   2. Renomeia arquivos e pastas que carregam o nome do molde (apps/localapp, <id>.wxs,
 #      com.<id>.app.desktop, icones, catalogo i18n).
 #   3. Troca o texto de identificacao em todo arquivo de texto do repo (nunca em libs/ nem em
 #      assets/craft-fonts/, que sao arvores vendored byte a byte):
-#        Anon5T4R/local-app-template -> Anon5T4R/<Repo>
+#        Styx-Studios/local-app-template -> Styx-Studios/<Repo>
 #        com.localapp.app            -> com.<id>.app
 #        LOCALAPP                    -> <ID em maiusculas>   (env vars, <PREFIX>_TITLEBAR)
 #        Local App                   -> <Name>                 (display)
 #        localapp                    -> <id>                   (crate, binario, prefixo das crates)
 #   4. Gera GUIDs NOVOS para o MSI (UpgradeCode e Component GUIDs) - nunca reusa os do molde.
-#   5. Lista o que mudou e o que ainda e manual (icone, tagline, entrada no catalogo, minisign).
+#   5. Marca de novo como executaveis (git add --chmod=+x) os scripts que o molde tem com modo 755:
+#      um repo copiado no Windows perde o modo.
+#   6. Lista o que mudou e o que ainda e manual (icone, tagline, entrada no catalogo, minisign).
 #
 # ASCII-only de proposito: PowerShell 5.1 le .ps1 sem BOM como ANSI; acento aqui quebraria o script.
 param(
@@ -43,7 +45,8 @@ $Name_ = $Name.Trim()
 # Ordered pairs (not a hashtable: PowerShell compares a hashtable's keys case-insensitively, and
 # LOCALAPP and localapp are two different replacements).
 $replacements = @(
-  @('Anon5T4R/local-app-template', "Anon5T4R/$Repo"),
+  @('Styx-Studios/local-app-template', "Styx-Studios/$Repo"),
+  @('Anon5T4R/local-app-template', "Styx-Studios/$Repo"),
   @('com.localapp.app', "com.$Id.app"),
   @('LOCALAPP', $IdUpper),
   @('Local App', $Name_),
@@ -84,6 +87,8 @@ foreach ($locale in Get-ChildItem (Join-Path $Root 'i18n\locales') -Directory) {
 }
 
 # ---- 2. texto de identificacao em todo arquivo de texto ------------------------------------------
+# Text files without an extension that also carry the template's name.
+$textNames = @('NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE', 'PKGBUILD')
 $textExtensions = @('.rs', '.toml', '.tsv', '.md', '.txt', '.yml', '.yaml', '.json', '.xml', '.wxs', '.ps1', '.sh', '.desktop', '.in', '.properties', '.lock')
 $skip = @('libs', 'assets\craft-fonts', 'target', 'dist', 'tmp', '.git')
 $changed = New-Object System.Collections.Generic.List[string]
@@ -93,13 +98,16 @@ $self = 'scripts/nascer-app.ps1'
 $files = Get-ChildItem -LiteralPath $Root -Recurse -File -Force | Where-Object {
   $relative = $_.FullName.Substring($Root.Length + 1).Replace('\', '/')
   $ext = $_.Extension.ToLowerInvariant()
-  ($textExtensions -contains $ext) -and
+  (($textExtensions -contains $ext) -or ($textNames -contains $_.Name)) -and
     $relative -ne $self -and
     -not ($skip | Where-Object { $relative -eq $_ -or $relative.StartsWith("$_/") })
 }
 
 foreach ($file in $files) {
   $relative = $file.FullName.Substring($Root.Length + 1)
+  $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+  # Keep a UTF-8 BOM where the template has one (PowerShell 5.1 needs it for non-ASCII .ps1).
+  $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
   $text = [System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)
   $new = $text
   foreach ($pair in $replacements) { $new = $new.Replace($pair[0], $pair[1]) }
@@ -113,8 +121,18 @@ foreach ($file in $files) {
 
   if ($new -ne $text) {
     $changed.Add($relative)
-    if (-not $DryRun) { [System.IO.File]::WriteAllText($file.FullName, $new, (New-Object System.Text.UTF8Encoding($false))) }
+    if (-not $DryRun) { [System.IO.File]::WriteAllText($file.FullName, $new, (New-Object System.Text.UTF8Encoding($hasBom))) }
   }
+}
+
+# ---- 3. modo executavel -------------------------------------------------------------------------
+$executables = @('packaging/arch/PKGBUILD', 'packaging/env.sh', 'packaging/fonts.sh', 'packaging/icons.sh',
+  'packaging/linux/package.sh', 'packaging/linux/postinst.sh')
+if (-not $DryRun -and (Test-Path (Join-Path $Root '.git'))) {
+  foreach ($exe in $executables) {
+    if (Test-Path (Join-Path $Root $exe)) { git -C $Root add --chmod=+x -- $exe | Out-Null }
+  }
+  Write-Output "  modo 755: $($executables -join ', ')"
 }
 
 Write-Output ''
@@ -127,7 +145,7 @@ Write-Output '  1. icone: substituir o placeholder (assets/app-icon/README.md) e
 Write-Output '  2. tagline/descricao: apps/<id>/src/suite_entry.rs, metainfo, nfpm.yaml, PKGBUILD'
 Write-Output '  3. entrada no catalogo: local-libs crates/update/src/suite.rs + SUITE, sync.ps1 -Mode push,'
 Write-Output '     depois trocar o App declarado em apps/<id>/src/suite_entry.rs por craft_update::suite::<APP>'
-Write-Output '  4. minisign: local-libs/scripts/minisign-nascimento.ps1 -Repo Anon5T4R/<repo> (e de novo apos o push)'
+Write-Output '  4. minisign: local-libs/scripts/minisign-nascimento.ps1 -Repo Styx-Studios/<Repo> (e de novo apos o push)'
 Write-Output '  5. dependencias novas: inventario no local-deps/DEPENDENCIES.md'
 Write-Output '  6. registrar o app no docs/planos/padrao-craft.md e no local-deps (dev-notes)'
 Write-Output ''

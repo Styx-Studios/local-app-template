@@ -55,7 +55,7 @@ if (-not $haveCert -and -not $haveAzure) {
 }
 
 $script:SignTool = Find-SignTool
-$common = @('sign', '/v', '/fd', 'SHA256', '/td', 'SHA256', '/d', 'Local App', '/du', 'https://github.com/Anon5T4R/local-app-template')
+$common = @('sign', '/v', '/fd', 'SHA256', '/td', 'SHA256', '/d', 'Local App', '/du', 'https://github.com/Styx-Studios/local-app-template')
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "localapp-sign-$([IO.Path]::GetRandomFileName())"
 New-Item -ItemType Directory -Path $tmp | Out-Null
 

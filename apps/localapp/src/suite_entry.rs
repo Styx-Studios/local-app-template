@@ -31,6 +31,6 @@ pub const APP: App = App {
         // What it is for, in a few words (English); installers write it into the menu entry.
         "Desktop template of the Local suite",
         // GitHub `owner/repo`: releases are only ever downloaded from here.
-        "Anon5T4R/local-app-template",
+        "Styx-Studios/local-app-template",
     )
 };
