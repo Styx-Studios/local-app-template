@@ -18,7 +18,7 @@
 #   4. Gera GUIDs NOVOS para o MSI (UpgradeCode e Component GUIDs) - nunca reusa os do molde.
 #   5. Marca de novo como executaveis (git add --chmod=+x) os scripts que o molde tem com modo 755:
 #      um repo copiado no Windows perde o modo.
-#   6. Lista o que mudou e o que ainda e manual (icone, tagline, entrada no catalogo, minisign).
+#   6. Lista o que mudou e o que ainda e manual (icone, tagline, entrada no catalogo).
 #
 # ASCII-only de proposito: PowerShell 5.1 le .ps1 sem BOM como ANSI; acento aqui quebraria o script.
 param(
@@ -149,8 +149,7 @@ Write-Output '  1. icone: substituir o placeholder (assets/app-icon/README.md) e
 Write-Output '  2. tagline/descricao: apps/<id>/src/suite_entry.rs, metainfo, nfpm.yaml, PKGBUILD'
 Write-Output '  3. entrada no catalogo: local-libs crates/update/src/suite.rs + SUITE, sync.ps1 -Mode push,'
 Write-Output '     depois trocar o App declarado em apps/<id>/src/suite_entry.rs por craft_update::suite::<APP>'
-Write-Output '  4. minisign: local-libs/scripts/minisign-nascimento.ps1 -Repo Styx-Studios/<Repo> (e de novo apos o push)'
-Write-Output '  5. dependencias novas: inventario no local-deps/DEPENDENCIES.md'
-Write-Output '  6. registrar o app no docs/planos/padrao-craft.md e no local-deps (dev-notes)'
+Write-Output '  4. dependencias novas: inventario no local-deps/DEPENDENCIES.md'
+Write-Output '  5. registrar o app no docs/planos/padrao-craft.md e no local-deps (dev-notes)'
 Write-Output ''
 Write-Output "Conferir: cargo xtask fmt; cargo build --locked; cargo xtask assets; cargo xtask layers"

@@ -19,7 +19,7 @@ consumidor — ver `docs/planos/plano-bibliotecas.md` (F10).
 | Seletor nativo de arquivo assíncrono (rfd 0.17 + pollster, sem travar o frame) | `apps/localapp/src/pickers.rs` |
 | Fontes craft-fonts embutidas (CJK/árabe/hebraico/devanágari) | `assets/craft-fonts/`, `apps/localapp/src/fonts.rs`, `build.rs` |
 | CI: jobs `check` em Ubuntu e Windows (fmt, clippy `-D warnings`, build `--locked`, testes, gates), `arch` (`makepkg --printsrcinfo`), `deny` (cargo-deny), `mirror` (espelhos do local-libs) e `git-sources` (guardião: nenhuma fonte `git+`) | `.github/workflows/ci.yml` |
-| Release por tag `v*`: MSI WiX v5 (atalho Iniciar **e** desktop), portable zip, AppImage/deb/rpm/tar, pacote Arch com `pkgver` carimbado, checksums e assinatura minisign de todos os assets | `.github/workflows/release.yml`, `packaging/` |
+| Release por tag `v*`: MSI WiX v5 (atalho Iniciar **e** desktop), portable zip, AppImage/deb/rpm/tar, pacote Arch com `pkgver` carimbado e `SHA256SUMS.txt` de todos os assets | `.github/workflows/release.yml`, `packaging/` |
 | xtask: `ci`, `fmt`, `assets`, `layers`, `version`, `ico` | `xtask/` |
 | Forks vendored (egui 6d518fc, winit a517b38, craft-libs, rustls-rustcrypto, winprint.rs) | `libs/` |
 | Regras do repo (deps/lock, commits, release, disco) | `AGENTS.md` |
@@ -59,13 +59,9 @@ decisões que só você toma.
       junto) e depois cada app.
    3. Aqui: troque o `App` declarado em `apps/localapp/src/suite_entry.rs` por
       `craft_update::suite::<APP>` e apague o aviso de template do arquivo.
-7. **Assinatura minisign** (antes da primeira release): no repo `Anon5T4R/local-libs`,
-   `powershell -File scripts/minisign-nascimento.ps1 -Repo Anon5T4R/<repo>` — seta
-   `MINISIGN_KEY`/`MINISIGN_PASSPHRASE`, confere o backup e valida `packaging/minisign.pub`. Rode de
-   novo **após o primeiro push** (ele lê a pubkey do repo).
-8. **Dependências**: registre toda dep nova no inventário `Anon5T4R/local-deps`
+7. **Dependências**: registre toda dep nova no inventário `Anon5T4R/local-deps`
    (`DEPENDENCIES.md`, regra no `WORKFLOW.md` do repo) e commite o `Cargo.lock`.
-9. **Primeira release**: `cargo xtask version set 0.1.0` (se ainda não estiver), `git tag v0.1.0`,
+8. **Primeira release**: `cargo xtask version set 0.1.0` (se ainda não estiver), `git tag v0.1.0`,
    `git push origin v0.1.0`. O Actions builda e publica.
 
 ## Estrutura
@@ -76,7 +72,7 @@ apps/localapp/     app: main.rs (args, ícone, janela), app.rs (menus/About/upda
 assets/            app-icon/ (placeholder), craft-fonts/ (vendored), ATTRIBUTION.md
 i18n/locales/      catálogos de tradução (context ⇥ fonte EN ⇥ tradução)
 libs/              forks vendored: craft-libs, egui, winit, rustls-rustcrypto, winprint.rs
-packaging/         env.sh, fonts.sh, icons.sh, minisign.pub, linux/, arch/, windows/
+packaging/         env.sh, fonts.sh, icons.sh, linux/, arch/, windows/
 scripts/           nascer-app.ps1 (renomeação paramétrica do molde)
 xtask/             ci, fmt, assets, layers, version, ico
 ```
