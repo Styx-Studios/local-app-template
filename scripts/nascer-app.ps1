@@ -129,6 +129,32 @@ foreach ($file in $files) {
   }
 }
 
+# ---- 2b. o passo `xtask libs` fica so no molde --------------------------------------------------
+# O molde e o unico lugar que roda os testes das crates do local-libs (`cargo xtask libs`). O app
+# nascido nao herda o passo: ele pode tirar crates do craft-libs, e os testes ja rodaram no molde.
+$xtaskMain = Join-Path $Root 'xtask\src\main.rs'
+$xtaskLibs = Join-Path $Root 'xtask\src\libs.rs'
+if (Test-Path $xtaskLibs) {
+  $main = [System.IO.File]::ReadAllText($xtaskMain, [System.Text.Encoding]::UTF8)
+  $new = $main
+  $new = [regex]::Replace($new, '(?m)^mod libs;?
+', '')
+  $new = [regex]::Replace($new, '(?m)^\s*Some\("libs"\) => libs::run\(\),?
+', '')
+  $new = [regex]::Replace($new, '(?m)^\s*libs::run\(\)\?;?
+', '')
+  $new = [regex]::Replace($new, '(?m)^  libs {2,}.*?
+( {18}.*?
+)*', '')
+  $new = $new.Replace(', then `libs`', '')
+  if ($new -match 'libs::|mod libs') { throw 'nascer-app: nao consegui tirar o passo libs do xtask/src/main.rs; tire a mao.' }
+  if (-not $DryRun) {
+    [System.IO.File]::WriteAllText($xtaskMain, $new, (New-Object System.Text.UTF8Encoding($false)))
+    Remove-Item $xtaskLibs
+  }
+  Write-Output '  xtask: passo libs (testes do local-libs) removido; ele so roda no molde'
+}
+
 # ---- 3. modo executavel -------------------------------------------------------------------------
 $executables = @('packaging/arch/PKGBUILD', 'packaging/env.sh', 'packaging/fonts.sh', 'packaging/icons.sh',
   'packaging/linux/package.sh', 'packaging/linux/postinst.sh')
