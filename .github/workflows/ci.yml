@@ -72,6 +72,20 @@ jobs:
         run: |
           cargo xtask assets
           cargo xtask layers
+      # >>> template only
+      # The template is where the local-libs crates are tested: the apps carry them in libs/craft-libs
+      # and do not run these tests again (check-workflows.py leaves this block out of the comparison).
+      - name: local-libs crate tests
+        shell: bash
+        run: |
+          # Until the template's xtask has `libs` (branch claude/molde-em-dia), skip with a warning;
+          # after that merge this step is just `cargo xtask libs`.
+          if cargo xtask help | grep -qE '^  libs '; then
+            cargo xtask libs
+          else
+            echo "::warning::cargo xtask libs is not in this xtask yet: local-libs crate tests skipped"
+          fi
+      # <<< template only
       - name: Tests (Linux)
         if: runner.os == 'Linux'
         run: cargo test --locked
