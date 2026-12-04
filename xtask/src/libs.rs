@@ -12,7 +12,7 @@ pub const CRATES: &[&str] = &["craft-update", "craft-desktop-theme", "craft-icon
 
 /// Crates inherited from the upstream craft-libs that became ours (one source in the local-libs):
 /// their tests run with every feature, the way the apps together use them.
-pub const CRATES_ALL_FEATURES: &[&str] = &["craft-platform", "craft-i18n"];
+pub const CRATES_ALL_FEATURES: &[&str] = &["craft-platform", "craft-i18n", "craft-window"];
 
 pub fn run() -> Result<(), String> {
     test(CRATES, false)?;
