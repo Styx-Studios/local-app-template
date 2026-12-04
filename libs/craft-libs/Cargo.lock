@@ -5044,31 +5044,3 @@ version = "0.37.0"
 [[patch.unused]]
 name = "egui_system_font_provider"
 version = "0.37.0"
-
-[[patch.unused]]
-name = "hayro"
-version = "0.7.1"
-
-[[patch.unused]]
-name = "hayro-cmap"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "hayro-interpret"
-version = "0.7.0"
-
-[[patch.unused]]
-name = "hayro-jbig2"
-version = "0.3.0"
-
-[[patch.unused]]
-name = "hayro-postscript"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "hayro-syntax"
-version = "0.7.2"
-
-[[patch.unused]]
-name = "krilla"
-version = "0.8.2"

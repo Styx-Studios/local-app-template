@@ -1,34 +1,35 @@
 # UPSTREAM-SYNC — Local App (template)
 
-O que neste repo vem de fora, em que revisão, e o que fazer quando o upstream mudar.
+What in this repository comes from elsewhere, at which revision, and what to do when the upstream changes.
 
-## De onde saiu este template
+## Where this template came from
 
-A árvore nasceu do **local-photo v0.1.2** (`main` em `5d28483`), com o domínio removido: saíram os
-crates de foto/RAW/HEIF, o CLI/MCP, o app wasm, os assets de câmera, o empacotamento macOS/FreeBSD/web
-e os docs de foto; ficaram o esqueleto (app egui mínimo, workspace, CI, packaging Windows/Linux/Arch,
-xtask, i18n, fontes). O ícone é um placeholder cinza com "?".
+The tree was born from **local-photo v0.1.2** (`main` at `5d28483`), with the domain removed: the
+photo/RAW/HEIF crates, the CLI/MCP, the wasm app, the camera assets, the macOS/FreeBSD/web packaging and
+the photo docs went away; the skeleton stayed (a minimal egui app, workspace, CI, Windows/Linux/Arch
+packaging, xtask, i18n, fonts). The icon is a grey placeholder with "?".
 
-O template **não tem upstream próprio**: ele evolui com o padrão craft (`docs/planos/padrao-craft.md`
-no dev-notes). As origens abaixo são as dos forks que ele carrega.
+The template **has no upstream of its own**: it evolves with the craft standard
+(`docs/planos/padrao-craft.md` in dev-notes). The origins below are those of the forks it carries.
 
-## Forks vendored (`libs/`)
+## Vendored forks (`libs/`)
 
-| Árvore | Origem | Revisão | Sync |
+| Tree | Origin | Revision | Sync |
 |---|---|---|---|
-| `libs/egui` | storytold/egui (fork do egui) | `6d518fc799681571963842f95b55a6b68431b15a` | skill `sync-upstream`; patches da suíte (bidi, scripting, viewport hooks) |
-| `libs/winit` | storytold/winit (fork do winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | idem |
-| `libs/craft-libs` | storytold/craft-libs | base `1e6f1278` | idem, **exceto** `crates/update` (abaixo) |
-| `libs/craft-libs/crates/update` | **`Styx-Studios/local-libs`** | `HASHES.update` da fonte | **fora do sync-upstream**: fork permanente consciente. Mudança vai na fonte e replica com `scripts/sync.ps1 -Mode push`; a cópia aqui é espelho e nunca se edita in place |
-| `libs/craft-libs/crates/platform`, `libs/craft-libs/crates/i18n`, `libs/craft-libs/crates/window` | **`Styx-Studios/local-libs`** (ours since 2026-12-04) | `HASHES.platform`, `HASHES.i18n`, `HASHES.window` of the source | **out of `sync-upstream`**, like `update`: change them in the source and replicate with `scripts/sync.ps1 -Crate <crate> -Mode push`; their tests run here (`cargo xtask libs`) |
-| `libs/rustls-rustcrypto` | fork da suíte | — | o `craft-update` pina este fork (o upstream alpha puxa rustls-webpki 0.102 só por `alg_id`) |
-| `assets/craft-fonts` | espelho do **`Styx-Studios/local-libs`** (origem histórica: storytold/craft-fonts) | árvore conferida contra a fonte pelo `check-mirror` (sem rev própria) | build input (`CRAFT_FONTS_DIR`); mudança nas fontes vai no `local-libs` (fonte única) e replica com `sync.ps1 -Asset craft-fonts` |
+| `libs/egui` | storytold/egui (fork of egui) | `6d518fc799681571963842f95b55a6b68431b15a` | the code (everything the build reads) is a mirror of `vendor/egui` in **`Styx-Studios/local-libs`**: change it there (`scripts/vendor.ps1`); the `sync-upstream` skill brings upstream fixes through that source. The suite's patches are in `PATCHES.md` |
+| `libs/winit` | storytold/winit (fork of winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | the same, with `vendor/winit` |
+| `libs/craft-libs` | storytold/craft-libs | base `1e6f1278` | `sync-upstream`, **except** the crates below, whose source is `local-libs` |
+| `libs/craft-libs/crates/update`, `desktop-theme`, `icons`, `palette`, `ai-ui`, `mcp`, `platform`, `i18n`, `window` (the last three ours since 2026-12-04) | **`Styx-Studios/local-libs`** | `HASHES.<crate>` of the source | **out of `sync-upstream`**: change them in the source and replicate with `scripts/sync.ps1 -Crate <crate> -Mode push`; the copies here are mirrors, never edited in place. Their own tests run in this template (`cargo xtask libs`), not in the apps |
+| `libs/rustls-rustcrypto` | the suite's fork | — | `craft-update` pins this fork (the upstream alpha pulls rustls-webpki 0.102 only for `alg_id`) |
+| `assets/craft-fonts` | mirror of **`Styx-Studios/local-libs`** (historical origin: storytold/craft-fonts) | tree checked against the source by `check-mirror` (no revision of its own) | build input (`CRAFT_FONTS_DIR`); a change of the fonts goes to `local-libs` (the single source) and is replicated with `sync.ps1 -Asset craft-fonts` |
 
-Regra do repo: nada é lido de `C:\Dev\storytold` em build, teste ou release. As menções a
-`storytold/*` em código, docs e atribuições são referência histórica e obrigação de licença.
+`scripts/check-mirror.sh` (CI and `cargo xtask ci`) fails on any copy edited here.
 
-## Catálogo da suíte
+Repository rule: nothing is read from `C:\Dev\storytold` in build, test or release. Mentions of
+`storytold/*` in code, docs and attributions are historical reference and licence obligation.
 
-`craft_update::suite` (na crate espelhada) é a fonte única dos `App` de cada app. Enquanto este repo
-é o template, ele declara o próprio `App` em `apps/localapp/src/suite_entry.rs`; um app nascido
-adiciona a entrada no `local-libs` e passa a apontar para o catálogo (README.md, passo 6).
+## Suite catalog
+
+`craft_update::suite` (in the mirrored crate) is the single source of every app's `App`. While this
+repository is the template, it declares its own `App` in `apps/localapp/src/suite_entry.rs`; a born app
+adds its entry in `local-libs` and points at the catalog (README.md, step 6).

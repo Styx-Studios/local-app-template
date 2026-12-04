@@ -1,124 +1,133 @@
 # local-app-template
 
-O molde executável dos apps desktop da suíte Local: Rust puro + egui forkado, CI em Ubuntu,
-Windows e Arch, empacotamento completo, auto-update (`craft-update`), i18n, xtask, fontes —
-**sem domínio de app**. Todo app novo da suíte nasce daqui em vez de ser copiado de outro app
-(foi assim que o `craft-update` divergiu entre os apps).
+The runnable template of the Local suite's desktop apps: pure Rust + the forked egui, CI on Ubuntu,
+Windows and Arch, complete packaging, auto-update (`craft-update`), i18n, xtask, fonts — **with no app
+domain**. Every new app of the suite is born here instead of being copied from another app (that is how
+`craft-update` drifted between the apps).
 
-Não é um template "por tipo de app". Kits de capacidade (editor-kit do Word, media-kit do player,
-vault-kit do Obsidian) nascem de app real concluído, no `local-libs`, quando houver segundo
-consumidor — ver `docs/planos/plano-bibliotecas.md` (F10).
+It is not a template "per kind of app". Capability kits (Word's editor-kit, the player's media-kit,
+Obsidian's vault-kit) are born from a finished real app, in `local-libs`, when there is a second
+consumer — see `docs/planos/plano-bibliotecas.md` (F10).
 
-## O que já vem pronto
+## What comes ready
 
-| Peça | Onde |
+| Piece | Where |
 |---|---|
-| Janela egui com o frame certo por desktop (probe + `craft-window`), barra de menus, menu de janela quando o app desenha o frame | `apps/localapp/src/app.rs` |
-| Janela **About** com verificação de atualizações (`craft-update`), prompt de update no start e self-update por MSI/AppImage/pacman | `apps/localapp/src/app.rs`, `src/suite_entry.rs` |
-| i18n por catálogo TSV (`craft-i18n`), 3 traduções de exemplo (pt-br, es, ja), seletor de idioma | `i18n/locales/`, `apps/localapp/src/i18n.rs`, `build.rs` |
-| Seletor nativo de arquivo assíncrono (rfd 0.17 + pollster, sem travar o frame) | `apps/localapp/src/pickers.rs` |
-| Fontes craft-fonts embutidas (CJK/árabe/hebraico/devanágari) | `assets/craft-fonts/`, `apps/localapp/src/fonts.rs`, `build.rs` |
-| CI: jobs `check` em Ubuntu e Windows (fmt, clippy `-D warnings`, build `--locked`, testes, gates), `arch` (`makepkg --printsrcinfo`), `deny` (cargo-deny), `mirror` (espelhos do local-libs) e `git-sources` (guardião: nenhuma fonte `git+`) | `.github/workflows/ci.yml` |
-| Release por tag `v*`: MSI WiX v5 (atalho Iniciar **e** desktop), portable zip, AppImage/deb/rpm/tar, pacote Arch com `pkgver` carimbado e `SHA256SUMS.txt` de todos os assets | `.github/workflows/release.yml`, `packaging/` |
-| xtask: `ci`, `fmt`, `assets`, `layers`, `version`, `ico` | `xtask/` |
-| Forks vendored (egui 6d518fc, winit a517b38, craft-libs, rustls-rustcrypto) | `libs/` |
-| Regras do repo (deps/lock, commits, release, disco) | `AGENTS.md` |
+| egui window with the right frame per desktop (probe + `craft-window`), menu bar, window menu when the app draws the frame | `apps/localapp/src/app.rs` |
+| **About** window with the update check (`craft-update`), the update prompt at start and self-update by MSI/AppImage/pacman | `apps/localapp/src/app.rs`, `src/suite_entry.rs` |
+| i18n by TSV catalog (`craft-i18n`), 3 sample translations (pt-br, es, ja), language picker | `i18n/locales/`, `apps/localapp/src/i18n.rs`, `build.rs` |
+| Asynchronous native file picker (rfd 0.17 + pollster, without blocking the frame) | `apps/localapp/src/pickers.rs` |
+| Embedded craft-fonts (CJK/Arabic/Hebrew/Devanagari) | `assets/craft-fonts/`, `apps/localapp/src/fonts.rs`, `build.rs` |
+| CI: `check` jobs on Ubuntu and Windows (fmt, clippy `-D warnings`, build `--locked`, tests, gates), `arch` (`makepkg --printsrcinfo`), `deny` (cargo-deny), `mirror` (the local-libs mirrors) and `git-sources` (guard: no `git+` source) | `.github/workflows/ci.yml` |
+| Release by a `v*` tag: WiX v5 MSI (Start menu **and** desktop shortcut), portable zip, AppImage/deb/rpm/tar, an Arch package with a stamped `pkgver` and `SHA256SUMS.txt` of every asset | `.github/workflows/release.yml`, `packaging/` |
+| xtask: `ci`, `fmt`, `assets`, `layers`, `libs`, `version`, `ico` | `xtask/` |
+| Vendored forks (egui 6d518fc, winit a517b38, craft-libs, rustls-rustcrypto) | `libs/` |
+| The suite's shell pieces, vendored but not wired yet: `craft-icons`, `craft-palette`, `craft-ai-ui`, `craft-mcp` | `libs/craft-libs/crates/`, `Cargo.toml` (how to wire them) |
+| Repository rules (deps/lock, commits, release, disk) | `AGENTS.md` |
 
-## Como nascer um app (checklist)
+The template is also where the `local-libs` crates are tested: `cargo xtask libs` (part of
+`cargo xtask ci`) runs their own tests. `scripts/nascer-app.ps1` removes that step from a born app.
 
-O script `scripts/nascer-app.ps1` faz 1–3 e 5 num repo recém-clonado; os passos com 🔑 são
-decisões que só você toma.
+## How to give birth to an app (checklist)
 
-1. **Crie o repo** a partir deste: `gh repo create Styx-Studios/<repo> --public --source . --push` (ou
-   use o botão "Use this template"). Clone em `C:\Dev\Styx-Studios\<app>`.
-2. **Renomeie**: `powershell -File scripts/nascer-app.ps1 -Id <id> -Name "<Nome>"`, onde `<id>` é o
-   nome máquina (`localkeys`, minúsculo, sem espaço) e `<Nome>` o display (`Local Keys`). O script
-   renomeia crates/pacote/binário/ids/env vars/pastas, **gera GUIDs novos** do MSI e reescreve os
-   pontos de identificação; ele lista cada arquivo que tocou.
-   🔑 Ele **não** escolhe ícone, tagline, categoria de empacotamento nem traduções.
-3. 🔑 **Ícone**: substitua o placeholder cinza com "?" — desenhe o SVG, aponte o
-   `packaging/icons.sh`, rode-o (`resvg`) e faça a QA visual. Ver `assets/app-icon/README.md`.
-4. 🔑 **GUIDs**: o script gera um UpgradeCode e os Component GUIDs. Nunca reutilize os do template
-   nem de outro app: o UpgradeCode identifica o produto entre versões (dois apps com o mesmo se
-   sobrescrevem) e um Component GUID é casado com o que instala.
-5. **Identidade de empacotamento**: `apps/localapp/src/suite_entry.rs` (`APP`: id, nome, tagline,
-   repo), `packaging/linux/<id>.desktop` + `<id>.metainfo.xml.in`, `packaging/arch/PKGBUILD`,
-   `packaging/windows/<id>.wxs` (nome, fabricante, chaves de registro), URLs em `package.ps1`,
-   `nfpm.yaml`, `Cargo.toml` (`repository`). Nota: veja `App::bundle_id` na crate `craft-update`
-   (espelho em `libs/craft-libs/crates/update`): devolve `com.<id>.app` para os ids que a crate
-   conhece e `ai.storyteller.<id>` para os outros — irrelevante na prática porque os apps
-   instalam por MSI/pacman (o registro de menu do "rodou fora do pacote" é a única rota que usa
-   `bundle_id()`); decida se o app nascido mantém `com.<id>.app` no `.desktop`/MSI (padrão da
-   suíte) ou entra no match da crate.
-6. **Entrada no catálogo da suíte** (o passo que o template não pode fazer por você):
-   1. No repo `Styx-Studios/local-libs` (`C:\Dev\Styx-Studios-Crates\local-libs`), adicione a entrada do app em
-      `crates/update/src/suite.rs` (`pub const <APP>: App = .`) **e** à lista `SUITE` (ajuste o
-      tamanho), com id, nome, tagline e repo reais. Rode os testes da crate.
-   2. `powershell -File scripts/sync.ps1 -Mode push` — copia a crate para o `libs/craft-libs` de
-      todos os apps e confere por hash (este repo incluído). Commite a fonte (`HASHES.update`
-      junto) e depois cada app.
-   3. Aqui: troque o `App` declarado em `apps/localapp/src/suite_entry.rs` por
-      `craft_update::suite::<APP>` e apague o aviso de template do arquivo.
-7. **Dependências**: registre toda dep nova no inventário `Styx-Studios/local-deps`
-   (`DEPENDENCIES.md`, regra no `WORKFLOW.md` do repo) e commite o `Cargo.lock`.
-8. **Primeira release**: `cargo xtask version set 0.1.0` (se ainda não estiver), `git tag v0.1.0`,
-   `git push origin v0.1.0`. O Actions builda e publica.
+`scripts/nascer-app.ps1` does 1–3 and 5 in a freshly cloned repository; the steps marked 🔑 are
+decisions only you make.
 
-## Estrutura
+1. **Create the repository** from this one: `gh repo create Styx-Studios/<repo> --public --source . --push`
+   (or use the "Use this template" button). Clone it in `C:\Dev\Styx-Studios\<app>`.
+2. **Rename**: `powershell -File scripts/nascer-app.ps1 -Id <id> -Name "<Name>"`, where `<id>` is the
+   machine name (`localkeys`, lowercase, no space) and `<Name>` the display name (`Local Keys`). The script
+   renames crates/package/binary/ids/env vars/folders, **generates new MSI GUIDs** and rewrites the
+   identification points; it lists every file it touched.
+   🔑 It does **not** choose the icon, tagline, packaging category or translations.
+3. 🔑 **Icon**: replace the grey "?" placeholder — draw the SVG, point `packaging/icons.sh` at it, run it
+   (`resvg`) and do the visual QA. See `assets/app-icon/README.md`.
+4. 🔑 **GUIDs**: the script generates an UpgradeCode and the Component GUIDs. Never reuse the template's
+   or another app's: the UpgradeCode identifies the product across versions (two apps with the same one
+   overwrite each other) and a Component GUID is matched with what it installs.
+5. **Packaging identity**: `apps/localapp/src/suite_entry.rs` (`APP`: id, name, tagline, repo),
+   `packaging/linux/<id>.desktop` + `<id>.metainfo.xml.in`, `packaging/arch/PKGBUILD`,
+   `packaging/windows/<id>.wxs` (name, manufacturer, registry keys), URLs in `package.ps1`, `nfpm.yaml`,
+   `Cargo.toml` (`repository`). Note: see `App::bundle_id` in the `craft-update` crate (mirror in
+   `libs/craft-libs/crates/update`): it returns `com.<id>.app` for the ids the crate knows and
+   `ai.storyteller.<id>` for the others — irrelevant in practice because the apps install by MSI/pacman
+   (the menu registration of "ran outside the package" is the only path that uses `bundle_id()`); decide
+   whether the born app keeps `com.<id>.app` in the `.desktop`/MSI (the suite's default) or joins the
+   crate's match.
+6. **Entry in the suite catalog** (the step the template cannot do for you):
+   1. In the `Styx-Studios/local-libs` repository (`C:\Dev\Styx-Studios-Crates\local-libs`), add the app's
+      entry to `crates/update/src/suite.rs` (`pub const <APP>: App = .`) **and** to the `SUITE` list
+      (adjust its size), with the real id, name, tagline and repo. Run the crate's tests here
+      (`sync.ps1 -Crate update -Mode push -Dirs <this template>`, then `cargo xtask libs`).
+   2. `powershell -File scripts/sync.ps1 -Mode push` — copies the crate to every app's `libs/craft-libs`
+      and compares by hash. Commit the source (with `HASHES.update`) and then each app.
+   3. Here: replace the `App` declared in `apps/localapp/src/suite_entry.rs` with
+      `craft_update::suite::<APP>` and delete the template notice from the file.
+7. **Dependencies**: register every new dependency in the `Styx-Studios/local-deps` inventory
+   (`DEPENDENCIES.md`, rule in that repository's `WORKFLOW.md`) and commit the `Cargo.lock`.
+8. **First release**: through `release.sh` (`AGENTS.md`), which sets the version, tags and publishes.
+
+## Layout
 
 ```
-apps/localapp/     app: main.rs (args, ícone, janela), app.rs (menus/About/update), i18n.rs,
-                   pickers.rs, fonts.rs, suite_entry.rs, build.rs (ícone, i18n, fontes)
+apps/localapp/     app: main.rs (arguments, icon, window), app.rs (menus/About/update), i18n.rs,
+                   pickers.rs, fonts.rs, suite_entry.rs, build.rs (icon, i18n, fonts)
 assets/            app-icon/ (placeholder), craft-fonts/ (vendored), ATTRIBUTION.md
-i18n/locales/      catálogos de tradução (context ⇥ fonte EN ⇥ tradução)
-libs/              forks vendored: craft-libs, egui, winit, rustls-rustcrypto
+i18n/locales/      translation catalogs (context ⇥ English source ⇥ translation)
+libs/              vendored forks: craft-libs, egui, winit, rustls-rustcrypto
 packaging/         env.sh, fonts.sh, icons.sh, linux/, arch/, windows/
-scripts/           nascer-app.ps1 (renomeação paramétrica do molde)
-xtask/             ci, fmt, assets, layers, version, ico
+scripts/           nascer-app.ps1 (renames the template), check-mirror.sh (the local-libs mirrors)
+xtask/             ci, fmt, assets, layers, libs, version, ico
 ```
 
-Onde escrever o app: `apps/localapp/src/app.rs` (`LocalApp::page`) é a página; o resto é o frame
-que a suíte compartilha. Camadas internas: crie `crates/<id>-<nome>` e registre em
-`xtask/src/layers.rs` (`TABLE`) — o gate `cargo xtask layers` cobra o registro e as direções.
+Where to write the app: `apps/localapp/src/app.rs` (`LocalApp::page`) is the page; the rest is the frame
+the suite shares. Inner layers: create `crates/<id>-<name>` and register it in `xtask/src/layers.rs`
+(`TABLE`) — the `cargo xtask layers` gate checks the registration and the directions.
 
-## Build e verificação
+## Build and checks
 
 ```
-cargo build --locked                  # debug (CRAFT_FONTS_DIR=assets/craft-fonts para as fontes CJK)
-cargo test --locked                   # testes
-cargo xtask fmt                       # fmt --check só dos membros (libs/ fica como veio)
-cargo xtask assets                    # todo asset tem linha em assets/ATTRIBUTION.md
-cargo xtask layers                    # camadas de crate
-packaging/windows/package.ps1         # MSI + portable (Windows; precisa de WiX v5)
-packaging/linux/package.sh            # AppImage/deb/rpm/tar (Linux; precisa de nfpm/appimagetool)
+cargo build --locked                  # debug (CRAFT_FONTS_DIR=assets/craft-fonts for the CJK fonts)
+cargo test --locked                   # tests
+cargo xtask ci                        # the local gate: what the CI runs
+cargo xtask fmt                       # fmt --check of the members only (libs/ stays as it came)
+cargo xtask assets                    # every asset has a line in assets/ATTRIBUTION.md
+cargo xtask layers                    # crate layers
+cargo xtask libs                      # the local-libs crates' own tests (template only)
+packaging/windows/package.ps1         # MSI + portable (Windows; needs WiX v5)
+packaging/linux/package.sh            # AppImage/deb/rpm/tar (Linux; needs nfpm/appimagetool)
 ```
 
-O CI roda exatamente `cargo xtask fmt`, clippy, `cargo build --locked`, os dois gates, os testes
-(Linux) e o `makepkg --printsrcinfo` (Arch). Não deixe `target/` para trás: `cargo clean` após uso
-local — builds pesados são do CI.
+Do not leave `target/` behind: `cargo clean` after local use — heavy builds belong to the CI.
 
-## O que o template NÃO traz (de propósito)
+## What the template does NOT bring (on purpose)
 
-- **Kits/capacidades** (editor, mídia, cofre): nascem no `local-libs` quando houver app real + segundo
-  consumidor.
-- **Casca da suíte** (`shell.rs` + craft-icons + craft-palette + craft-desktop-theme): o molde ainda
-  não tem — ao nascer um app, copie de um que já a tenha (keys, image, utils, player).
-- **Empacotamento macOS/FreeBSD/web**: fora do padrão atual de release da suíte; o app que precisar
-  copia de um app que tenha.
-- **CLI/MCP e servidor de controle**: o local-photo tem os dois; são domínio, não esqueleto.
-- **Persistência de preferências (janela, idioma)**: o app decide o formato e onde gravar; aqui o
-  idioma é o do sistema a cada start.
-- **Log em arquivo, single-instance, tray, atalhos globais**: cada app adiciona quando precisa (e
-  registra a dep no `local-deps`).
+- **Kits/capabilities** (editor, media, vault): born in `local-libs` when there is a real app and a
+  second consumer.
+- **The suite shell in the UI** (gear, theme button and palette in the top bar, settings, AI panel): the
+  crates are vendored here (`craft-icons`, `craft-palette`, `craft-ai-ui`, `craft-mcp`), the UI is not
+  wired yet; the model is the Local Mind.
+- **Inherited craft-libs crates the template dropped**: copy the one you need, with its line in
+  `libs/craft-libs/Cargo.toml`, from an app that carries it — `craft-ui` from the Local Writer,
+  `craft-docpath` from the Local PDF, `craft-atomic` from the Local Agenda; the
+  `egui_system_font_provider` patch (root `Cargo.toml`) from the Local Image.
+- **macOS/FreeBSD/web packaging**: outside the suite's current release standard; an app that needs it
+  copies it from an app that has it.
+- **A control server**: domain, not skeleton.
+- **Persisted preferences (window, language)**: the app decides the format and where to write; here the
+  language is the system's at every start.
+- **File log, single instance, tray, global shortcuts**: each app adds them when it needs them (and
+  registers the dependency in `local-deps`).
 
-## Manutenção do molde
+## Maintaining the template
 
-O template evolui junto com o padrão craft (`docs/planos/padrao-craft.md` no dev-notes): quando um
-app paga uma lição que vale para todos (CI, packaging, updater), a mudança vem para cá primeiro, e
-os apps a absorvem no próximo toque. `craft-update` é exceção: a fonte é o `local-libs` — a cópia
-em `libs/craft-libs/crates/update` aqui é espelho e **nunca** se edita neste repo.
+The template evolves with the craft standard (`docs/planos/padrao-craft.md` in dev-notes): when an app
+learns a lesson that holds for all (CI, packaging, updater), the change comes here first, and the apps
+take it at their next touch. The crates and the vendored code whose source is `local-libs` are the
+exception: they change there, and the copies here are mirrors that are **never** edited in this
+repository.
 
-## Licença
+## License
 
-MIT OR Apache-2.0, como o resto da suíte (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` com as licenças
-de terceiros).
+MIT OR Apache-2.0, like the rest of the suite (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` with the
+third-party licenses).

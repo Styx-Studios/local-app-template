@@ -47,9 +47,12 @@ changing anything:** the rules below are the summary, not the whole.
   one in `libs/craft-libs`). Everything comes from crates.io (pinned by the lock) or from `libs/`.
 - **egui, winit and craft-libs from the vendored forks**, never from crates.io; never `lab-ui`.
 - **More of `libs/` has a single source:** `craft-desktop-theme`, `craft-platform`, `craft-i18n` and
-  `craft-window` are mirrors of `Styx-Studios/local-libs` too (`scripts/sync.ps1 -Crate <crate>`), and
-  so is the code of `libs/egui` and `libs/winit` (`vendor/` there, `scripts/vendor.ps1`). The template
-  is where the local-libs crates are tested: `cargo xtask libs` (also part of `cargo xtask ci`).
+  `craft-window` are mirrors of `Styx-Studios/local-libs` too (`scripts/sync.ps1 -Crate <crate>`), and so is the code of `libs/egui` and `libs/winit` (`vendor/`
+  there, `scripts/vendor.ps1`). The template is where the local-libs crates are tested:
+  `cargo xtask libs` (also part of `cargo xtask ci`; `nascer-app.ps1` removes it from a born app).
+- **Inherited crates the template dropped** (`craft-ui`, `craft-docpath`, `craft-atomic`, the
+  `egui_system_font_provider` patch): README.md, "What the template does NOT bring", says which app to
+  copy each from.
 - **Never crash:** no `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` outside tests (clippy
   refuses them), no `unsafe`. Every input (path, file, argument) is hostile until proven otherwise.
 - **Version before the tag:** `cargo xtask version set X.Y.Z` is the single source (the binary reports
