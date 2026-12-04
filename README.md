@@ -21,7 +21,7 @@ consumidor — ver `docs/planos/plano-bibliotecas.md` (F10).
 | CI: jobs `check` em Ubuntu e Windows (fmt, clippy `-D warnings`, build `--locked`, testes, gates), `arch` (`makepkg --printsrcinfo`), `deny` (cargo-deny), `mirror` (espelhos do local-libs) e `git-sources` (guardião: nenhuma fonte `git+`) | `.github/workflows/ci.yml` |
 | Release por tag `v*`: MSI WiX v5 (atalho Iniciar **e** desktop), portable zip, AppImage/deb/rpm/tar, pacote Arch com `pkgver` carimbado e `SHA256SUMS.txt` de todos os assets | `.github/workflows/release.yml`, `packaging/` |
 | xtask: `ci`, `fmt`, `assets`, `layers`, `version`, `ico` | `xtask/` |
-| Forks vendored (egui 6d518fc, winit a517b38, craft-libs, rustls-rustcrypto, winprint.rs) | `libs/` |
+| Forks vendored (egui 6d518fc, winit a517b38, craft-libs, rustls-rustcrypto) | `libs/` |
 | Regras do repo (deps/lock, commits, release, disco) | `AGENTS.md` |
 
 ## Como nascer um app (checklist)
@@ -29,7 +29,7 @@ consumidor — ver `docs/planos/plano-bibliotecas.md` (F10).
 O script `scripts/nascer-app.ps1` faz 1–3 e 5 num repo recém-clonado; os passos com 🔑 são
 decisões que só você toma.
 
-1. **Crie o repo** a partir deste: `gh repo create Anon5T4R/<repo> --public --source . --push` (ou
+1. **Crie o repo** a partir deste: `gh repo create Styx-Studios/<repo> --public --source . --push` (ou
    use o botão "Use this template"). Clone em `C:\Dev\Styx-Studios\<app>`.
 2. **Renomeie**: `powershell -File scripts/nascer-app.ps1 -Id <id> -Name "<Nome>"`, onde `<id>` é o
    nome máquina (`localkeys`, minúsculo, sem espaço) e `<Nome>` o display (`Local Keys`). O script
@@ -51,7 +51,7 @@ decisões que só você toma.
    `bundle_id()`); decida se o app nascido mantém `com.<id>.app` no `.desktop`/MSI (padrão da
    suíte) ou entra no match da crate.
 6. **Entrada no catálogo da suíte** (o passo que o template não pode fazer por você):
-   1. No repo `Anon5T4R/local-libs` (`C:\Dev\Styx-Studios-Crates\local-libs`), adicione a entrada do app em
+   1. No repo `Styx-Studios/local-libs` (`C:\Dev\Styx-Studios-Crates\local-libs`), adicione a entrada do app em
       `crates/update/src/suite.rs` (`pub const <APP>: App = .`) **e** à lista `SUITE` (ajuste o
       tamanho), com id, nome, tagline e repo reais. Rode os testes da crate.
    2. `powershell -File scripts/sync.ps1 -Mode push` — copia a crate para o `libs/craft-libs` de
@@ -59,7 +59,7 @@ decisões que só você toma.
       junto) e depois cada app.
    3. Aqui: troque o `App` declarado em `apps/localapp/src/suite_entry.rs` por
       `craft_update::suite::<APP>` e apague o aviso de template do arquivo.
-7. **Dependências**: registre toda dep nova no inventário `Anon5T4R/local-deps`
+7. **Dependências**: registre toda dep nova no inventário `Styx-Studios/local-deps`
    (`DEPENDENCIES.md`, regra no `WORKFLOW.md` do repo) e commite o `Cargo.lock`.
 8. **Primeira release**: `cargo xtask version set 0.1.0` (se ainda não estiver), `git tag v0.1.0`,
    `git push origin v0.1.0`. O Actions builda e publica.
@@ -71,7 +71,7 @@ apps/localapp/     app: main.rs (args, ícone, janela), app.rs (menus/About/upda
                    pickers.rs, fonts.rs, suite_entry.rs, build.rs (ícone, i18n, fontes)
 assets/            app-icon/ (placeholder), craft-fonts/ (vendored), ATTRIBUTION.md
 i18n/locales/      catálogos de tradução (context ⇥ fonte EN ⇥ tradução)
-libs/              forks vendored: craft-libs, egui, winit, rustls-rustcrypto, winprint.rs
+libs/              forks vendored: craft-libs, egui, winit, rustls-rustcrypto
 packaging/         env.sh, fonts.sh, icons.sh, linux/, arch/, windows/
 scripts/           nascer-app.ps1 (renomeação paramétrica do molde)
 xtask/             ci, fmt, assets, layers, version, ico

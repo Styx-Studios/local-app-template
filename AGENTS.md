@@ -7,14 +7,17 @@ valem para o app nascido.
 
 ## Regras
 - **Dependências:** toda dep que entra/sai/atualiza exige `Cargo.lock` commitado +
-  linha no inventário do repo `Anon5T4R/local-deps` (regra completa em
+  linha no inventário do repo `Styx-Studios/local-deps` (regra completa em
   `local-deps/WORKFLOW.md`). PR sem isso não mergea.
 - **Sem fontes git:** nenhuma dependência pode apontar para `git+` (o CI valida; vale para
   `Cargo.lock` da raiz e o de `libs/craft-libs`). Tudo vem do crates.io (pinado pelo lock) ou de
   `libs/` (vendored).
 - **egui/winit/craft-libs do fork vendored**, nunca do crates.io; nunca `lab-ui`.
-- **craft-update tem fonte única** (`Anon5T4R/local-libs`): a cópia em `libs/craft-libs/crates/update`
-  é espelho — mudança se faz na fonte e replica com `scripts/sync.ps1 -Mode push`.
+- **Crates da suíte têm fonte única** (`Styx-Studios/local-libs`): as cópias em `libs/craft-libs/crates/`
+  (`update`, `desktop-theme`, `icons`, `palette`, `ai-ui`, `mcp`) são espelho — mudança se faz na fonte e replica
+  com `scripts/sync.ps1 -Crate <crate> -Mode push`. O código de `libs/egui` e `libs/winit` também tem fonte no
+  `local-libs` (`vendor/`, `scripts/vendor.ps1`); o `scripts/check-mirror.sh` acusa qualquer deriva. Nunca
+  `cargo fmt --all` (reformata o vendorizado).
 - **Never-crash:** nada de `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` fora de testes (o clippy
   barra), `unsafe` proibido. Toda entrada (caminho, arquivo, argumento) é hostil até prova em
   contrário.
@@ -31,7 +34,7 @@ valem para o app nascido.
 - `crates/` — **não existe ainda**: o app nascido cria `crates/<id>-<nome>` e registra em
   `xtask/src/layers.rs` (`TABLE`); `cargo xtask layers` cobra registro e direção das deps
 - `libs/` — forks vendored: `craft-libs` (com `crates/update` espelhado do `local-libs`),
-  `egui` 6d518fc, `winit` a517b38, `winprint.rs`, `rustls-rustcrypto`
+  `egui` 6d518fc, `winit` a517b38, `rustls-rustcrypto`
 - `assets/` — `app-icon/` (placeholder!), `craft-fonts/` vendored (build input `CRAFT_FONTS_DIR`),
   `ATTRIBUTION.md`
 - `i18n/locales/` — catálogos TSV `context⇥fonte EN⇥tradução`, embutidos pelo `build.rs`
