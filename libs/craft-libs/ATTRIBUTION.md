@@ -1,5 +1,10 @@
 # Attribution
 
+> This copy carries a subset of craft-libs: only the crates under crates/ (the rest of the
+> upstream tree, including the PDF reader and writer with Krilla and Hayro, was removed). The text
+> below describes the whole upstream tree and is kept unchanged; entries for material that is not
+> in crates/ here do not apply to this copy.
+
 Third-party assets bundled in this repository (fonts, icons, images, test data), each with its
 author, source and license. Library code and original assets are under the repository license
 (MIT OR Apache-2.0, see [NOTICE](NOTICE)).

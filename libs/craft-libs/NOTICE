@@ -3,6 +3,11 @@ Copyright (c) 2026 ArtCraft Team and the craft-libs contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
+This copy carries a subset of craft-libs: only the crates under crates/ (the rest of the
+upstream tree, including the PDF reader and writer with Krilla and Hayro, was removed). The text
+below describes the whole upstream tree and is kept unchanged; entries for material that is not
+in crates/ here do not apply to this copy.
+
 Third-party material
 
 This product bundles third-party material under its own licenses, listed below. The per-file
