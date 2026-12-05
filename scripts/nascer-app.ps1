@@ -129,6 +129,39 @@ foreach ($file in $files) {
   }
 }
 
+# ---- 2b. o passo `xtask libs` fica so no molde --------------------------------------------------
+# O molde e o unico lugar que roda os testes das crates do local-libs (`cargo xtask libs`). O app
+# nascido nao herda o passo: ele pode tirar crates do craft-libs, e os testes ja rodaram no molde.
+$xtaskMain = Join-Path $Root 'xtask\src\main.rs'
+$xtaskLibs = Join-Path $Root 'xtask\src\libs.rs'
+if (Test-Path $xtaskLibs) {
+  $main = [System.IO.File]::ReadAllText($xtaskMain, [System.Text.Encoding]::UTF8)
+  $new = $main
+  $new = [regex]::Replace($new, '(?m)^mod libs;\r?\n', '')
+  $new = [regex]::Replace($new, '(?m)^\s*Some\("libs"\) => libs::run\(\),\r?\n', '')
+  $new = [regex]::Replace($new, '(?m)^\s*libs::run\(\)\?;\r?\n', '')
+  $new = [regex]::Replace($new, '(?m)^  libs {2,}.*\r?\n( {18}.*\r?\n)*', '')
+  $new = $new.Replace(', then `libs`', '')
+  if ($new -match 'libs::|mod libs') { throw 'nascer-app: nao consegui tirar o passo libs do xtask/src/main.rs; tire a mao.' }
+  if (-not $DryRun) {
+    [System.IO.File]::WriteAllText($xtaskMain, $new, (New-Object System.Text.UTF8Encoding($false)))
+    Remove-Item $xtaskLibs
+  }
+  Write-Output '  xtask: passo libs (testes do local-libs) removido; ele so roda no molde'
+}
+# O ci.yml do molde tem um trecho so dele (entre os marcadores `# >>> template only` e
+# `# <<< template only`): o passo que roda `cargo xtask libs`. O app nascido nao tem o comando.
+$ciYml = Join-Path $Root '.github\workflows\ci.yml'
+if (Test-Path $ciYml) {
+  $ci = [System.IO.File]::ReadAllText($ciYml, [System.Text.Encoding]::UTF8)
+  $newCi = [regex]::Replace($ci, '(?ms)^[ \t]*# >>> template only[ \t]*\r?\n.*?^[ \t]*# <<< template only[ \t]*\r?\n', '')
+  if ($newCi -match 'template only|xtask libs') { throw 'nascer-app: nao consegui tirar o trecho template only do .github/workflows/ci.yml; tire a mao.' }
+  if ($newCi -ne $ci) {
+    if (-not $DryRun) { [System.IO.File]::WriteAllText($ciYml, $newCi, (New-Object System.Text.UTF8Encoding($false))) }
+    Write-Output '  ci.yml: trecho template only (testes do local-libs) removido'
+  }
+}
+
 # ---- 3. modo executavel -------------------------------------------------------------------------
 $executables = @('packaging/arch/PKGBUILD', 'packaging/env.sh', 'packaging/fonts.sh', 'packaging/icons.sh',
   'packaging/linux/package.sh', 'packaging/linux/postinst.sh')

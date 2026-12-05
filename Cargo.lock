@@ -5676,21 +5676,9 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "egui_demo_lib"
-version = "0.37.0"
-
-[[patch.unused]]
 name = "egui_extras"
 version = "0.37.0"
 
 [[patch.unused]]
-name = "egui_inspection"
-version = "0.37.0"
-
-[[patch.unused]]
 name = "egui_kittest"
-version = "0.37.0"
-
-[[patch.unused]]
-name = "egui_system_font_provider"
 version = "0.37.0"

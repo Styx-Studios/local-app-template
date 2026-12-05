@@ -6,7 +6,9 @@
 mod assets;
 mod ico;
 mod layers;
+mod libs;
 mod version;
+mod wix_check;
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -17,11 +19,15 @@ usage: cargo xtask <command>
 commands:
   ci              the local gate, same checks as the CI: fmt, clippy -D warnings, build, tests, assets,
                   layers, cargo-deny and the local-libs mirrors (deny/mirror skipped, with a note, when
-                  cargo-deny or bash is missing)
+                  cargo-deny or bash is missing), then `libs`
   assets          every image/icon/font file is attributed in assets/ATTRIBUTION.md; no Adobe assets
+  wix             the Windows installer sources still build with WiX (local-libs wix-check;
+                  Windows only; also first in `ci`)
   fmt             fmt --check for the workspace's own packages (never the vendored trees in libs/)
   ico <out.ico> <in.png>...
                   pack square PNGs (<= 256 px) into a Windows .ico (see packaging/icons.sh)
+  libs            the tests of the local-libs crates mirrored in libs/craft-libs (the template is
+                  where the local-libs is tested)
   layers          enforce the crate dependency layering (see xtask/src/layers.rs)
   version [set X.Y.Z]
                   print the workspace version, or bump it (the single source) and refresh Cargo.lock
@@ -38,7 +44,9 @@ fn main() -> ExitCode {
         Some("layers") => cmd_layers(),
         Some("assets") => assets::run(&root()),
         Some("fmt") => cmd_fmt(),
-        Some("ci") => cmd_ci(),
+        Some("libs") => libs::run(),
+        Some("ci") => wix_check::around(cmd_ci),
+        Some("wix") => wix_check::run(),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
             Ok(())
@@ -163,6 +171,7 @@ fn cmd_ci() -> Result<(), String> {
     let mut c = cargo();
     c.args(["test", "--locked"]);
     run(c, "cargo test --locked")?;
+    libs::run()?;
     let mut c = cargo();
     c.args(["deny", "--version"]);
     if c.output().is_ok_and(|o| o.status.success()) {
