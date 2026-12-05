@@ -15,15 +15,25 @@ pub const CRATES: &[&str] = &["craft-update", "craft-desktop-theme", "craft-icon
 /// `snapshot` (renders PNGs with wgpu) and `local-mirror` (a test-only update source).
 pub const FEATURES: &str = "craft-update/egui,craft-update/icons";
 
+/// Crates inherited from the upstream craft-libs that became ours (one source in the local-libs):
+/// their tests run with every feature, the way the apps together use them.
+pub const CRATES_ALL_FEATURES: &[&str] = &["craft-platform", "craft-i18n", "craft-window"];
+
 pub fn run() -> Result<(), String> {
+    test(CRATES, &["--features", FEATURES])?;
+    test(CRATES_ALL_FEATURES, &["--all-features"])
+}
+
+fn test(crates: &[&str], features: &[&str]) -> Result<(), String> {
     let mut c = super::cargo();
-    c.args(["test", "--locked", "--manifest-path", "libs/craft-libs/Cargo.toml", "--features", FEATURES]);
+    c.args(["test", "--locked", "--manifest-path", "libs/craft-libs/Cargo.toml"]);
+    c.args(features);
     // The app's target dir, not a second one under libs/: most of the build is shared.
     if std::env::var_os("CARGO_TARGET_DIR").is_none() {
         c.arg("--target-dir").arg(super::root().join("target"));
     }
-    for name in CRATES {
+    for name in crates {
         c.args(["-p", name]);
     }
-    super::run(c, &format!("cargo test --locked --manifest-path libs/craft-libs/Cargo.toml --features {FEATURES} -p <the local-libs crates>"))
+    super::run(c, &format!("cargo test --locked --manifest-path libs/craft-libs/Cargo.toml {} {}", features.join(" "), crates.join(" ")))
 }

@@ -46,8 +46,8 @@ changing anything:** the rules below are the summary, not the whole.
 - **No git sources:** no dependency may point at `git+` (the CI checks the root `Cargo.lock` and the
   one in `libs/craft-libs`). Everything comes from crates.io (pinned by the lock) or from `libs/`.
 - **egui, winit and craft-libs from the vendored forks**, never from crates.io; never `lab-ui`.
-- **More of `libs/` has a single source:** `craft-desktop-theme` is a mirror of `Styx-Studios/local-libs`
-  too (`scripts/sync.ps1 -Crate <crate>`), and so is the code of `libs/egui` and `libs/winit` (`vendor/`
+- **More of `libs/` has a single source:** `craft-desktop-theme`, `craft-platform`, `craft-i18n` and
+  `craft-window` are mirrors of `Styx-Studios/local-libs` too (`scripts/sync.ps1 -Crate <crate>`), and so is the code of `libs/egui` and `libs/winit` (`vendor/`
   there, `scripts/vendor.ps1`). The template is where the local-libs crates are tested:
   `cargo xtask libs` (also part of `cargo xtask ci`; `nascer-app.ps1` removes it from a born app).
 - **Inherited crates the template dropped** (`craft-ui`, `craft-docpath`, `craft-atomic`, the
