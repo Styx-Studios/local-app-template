@@ -26,6 +26,9 @@ craft-i18n = { path = "libs/craft-libs/crates/i18n/" }
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
 craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", features = ["egui", "icons"] }
 craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
+# `graphics`: the window's backends (DirectX 12 alone on Windows; a faulting Vulkan or GL driver
+# otherwise takes the process down before the window appears).
+craft-platform = { path = "libs/craft-libs/crates/platform/", features = ["eframe"] }
 # The suite's shell pieces are vendored too (libs/craft-libs/crates/{icons,palette,ai-ui,mcp,tray}, mirrored
 # from local-libs and tested by `cargo xtask libs`), but not wired here while the template's UI does
 # not use them (an unused dependency is a cargo warning). A born app adds the lines as the Local Mind
