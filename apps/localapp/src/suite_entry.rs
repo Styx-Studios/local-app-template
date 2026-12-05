@@ -2,7 +2,7 @@
 //!
 //! Every app of the suite that updates itself takes its entry from the catalog at
 //! `craft_update::suite` (`craft_update::suite::<YOUR ENTRY>`), which lives in the single source
-//! `Anon5T4R/local-libs` (`crates/update/src/suite.rs`) and reaches this repository through
+//! `Styx-Studios/local-libs` (`crates/update/src/suite.rs`) and reaches this repository through
 //! `scripts/sync.ps1` as a mirror under `libs/craft-libs/crates/update`. The template cannot
 //! point at a catalog entry that does not exist yet, so it declares its own here - the same
 //! `App` value the catalog holds for every app - and a born app moves it into the catalog:

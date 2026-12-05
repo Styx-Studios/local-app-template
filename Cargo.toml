@@ -16,9 +16,9 @@ repository = "https://github.com/Styx-Studios/local-app-template"
 
 [workspace.dependencies]
 # Vendored craft libs (libs/craft-libs). `crates/update` comes from the suite's single source,
-# Anon5T4R/local-libs: the copy here is a mirror, never edited in place.
+# Styx-Studios/local-libs: the copy here is a mirror, never edited in place.
 # Not wired while nothing uses them (an unused workspace dependency is a cargo warning):
-# `craft-ui` (widgets/icons/theme), `egui_extras` (tables/images/svg), `serde`/`serde_json` (the
+# `egui_extras` (tables/images/svg), `serde`/`serde_json` (the
 # app's own settings). Add the line back when the first crate needs it.
 craft-i18n = { path = "libs/craft-libs/crates/i18n/" }
 # Linux: the desktop's light/dark choice reaches `ctx.system_theme()` (winit reports none there);
@@ -26,6 +26,14 @@ craft-i18n = { path = "libs/craft-libs/crates/i18n/" }
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
 craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", features = ["egui", "icons"] }
 craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
+# The suite's shell pieces are vendored too (libs/craft-libs/crates/{icons,palette,ai-ui,mcp}, mirrored
+# from local-libs and tested by `cargo xtask libs`), but not wired here while the template's UI does
+# not use them (an unused dependency is a cargo warning). A born app adds the lines as the Local Mind
+# has them, when it adopts the suite shell (padrao-craft.md, "Identidade única da casca"):
+#   craft-icons = { path = "libs/craft-libs/crates/icons/", features = ["egui"] }
+#   craft-palette = { path = "libs/craft-libs/crates/palette/" }
+#   craft-ai-ui = { path = "libs/craft-libs/crates/ai-ui/" }
+#   craft-mcp = { path = "libs/craft-libs/crates/mcp/" }
 
 # foundation
 log = "0.4"
@@ -83,9 +91,6 @@ egui-wgpu = { path = "libs/egui/crates/egui-wgpu/" }
 egui_glow = { path = "libs/egui/crates/egui_glow/" }
 egui_extras = { path = "libs/egui/crates/egui_extras/" }
 egui_kittest = { path = "libs/egui/crates/egui_kittest/" }
-egui_system_font_provider = { path = "libs/egui/crates/egui_system_font_provider/" }
 eframe = { path = "libs/egui/crates/eframe/" }
-egui_demo_lib = { path = "libs/egui/crates/egui_demo_lib/" }
-egui_inspection = { path = "libs/egui/crates/egui_inspection/" }
 winit = { path = "libs/winit/" }
 rustls-rustcrypto = { path = "libs/rustls-rustcrypto" }
