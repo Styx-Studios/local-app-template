@@ -26,7 +26,7 @@ craft-i18n = { path = "libs/craft-libs/crates/i18n/" }
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
 craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", features = ["egui", "icons"] }
 craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
-# The suite's shell pieces are vendored too (libs/craft-libs/crates/{icons,palette,ai-ui,mcp}, mirrored
+# The suite's shell pieces are vendored too (libs/craft-libs/crates/{icons,palette,ai-ui,mcp,tray}, mirrored
 # from local-libs and tested by `cargo xtask libs`), but not wired here while the template's UI does
 # not use them (an unused dependency is a cargo warning). A born app adds the lines as the Local Mind
 # has them, when it adopts the suite shell (padrao-craft.md, "Identidade única da casca"):
@@ -34,6 +34,9 @@ craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
 #   craft-palette = { path = "libs/craft-libs/crates/palette/" }
 #   craft-ai-ui = { path = "libs/craft-libs/crates/ai-ui/" }
 #   craft-mcp = { path = "libs/craft-libs/crates/mcp/" }
+# and, for an app that lives in the tray or starts with the system (`default-features = false` for
+# the autostart alone, without a tray backend):
+#   craft-tray = { path = "libs/craft-libs/crates/tray/" }
 
 # foundation
 log = "0.4"
