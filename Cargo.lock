@@ -827,6 +827,7 @@ dependencies = [
  "async-channel",
  "async-io",
  "async-process",
+ "eframe",
  "egui",
  "futures-lite",
  "zbus",
@@ -2288,6 +2289,7 @@ version = "0.1.0"
 dependencies = [
  "craft-desktop-theme",
  "craft-i18n",
+ "craft-platform",
  "craft-update",
  "craft-window",
  "eframe",
