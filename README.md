@@ -22,7 +22,7 @@ consumer — see `docs/planos/plano-bibliotecas.md` (F10).
 | Release by a `v*` tag: WiX v5 MSI (Start menu **and** desktop shortcut), portable zip, AppImage/deb/rpm/tar, an Arch package with a stamped `pkgver` and `SHA256SUMS.txt` of every asset | `.github/workflows/release.yml`, `packaging/` |
 | xtask: `ci`, `fmt`, `assets`, `layers`, `libs`, `version`, `ico` | `xtask/` |
 | Vendored forks (egui 079906a, winit 3fd7ae6, craft-libs, rustls-rustcrypto) | `libs/` |
-| The suite's shell pieces, vendored but not wired yet: `craft-icons`, `craft-palette`, `craft-ai-ui`, `craft-mcp`, and `craft-tray` (tray icon and start with the system) | `libs/craft-libs/crates/`, `Cargo.toml` (how to wire them) |
+| The suite's shell pieces, vendored but not wired yet: `craft-icons`, `craft-palette`, `craft-ai-ui`, `craft-mcp`, `craft-tray` (tray icon and start with the system), and `craft-a11y` (the keyboard-reach check for UI tests) | `libs/craft-libs/crates/`, `Cargo.toml` (how to wire them) |
 | Repository rules (deps/lock, commits, release, disk) | `AGENTS.md` |
 
 The template is also where the `local-libs` crates are tested: `cargo xtask libs` (part of

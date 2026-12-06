@@ -8,7 +8,7 @@
 //! with dev-dependencies that is not a member of the workspace it is run from.
 
 /// The crates whose source is the local-libs. A crate that joins the local-libs joins this list.
-pub const CRATES: &[&str] = &["craft-update", "craft-desktop-theme", "craft-icons", "craft-palette", "craft-ai-ui", "craft-mcp", "craft-tray"];
+pub const CRATES: &[&str] = &["craft-update", "craft-desktop-theme", "craft-icons", "craft-palette", "craft-ai-ui", "craft-mcp", "craft-tray", "craft-a11y"];
 
 /// The features the apps turn on, so the tests behind them compile and run: craft-update's dialog and
 /// updater (`egui`) and the app icon in its prompt (`icons`). Not `--all-features`: that also turns on
