@@ -67,8 +67,8 @@ changing anything:** the rules below are the summary, not the whole.
   `build.rs` (icon/VERSIONINFO, i18n catalogs, fonts)
 - `crates/` — **does not exist yet**: the born app creates `crates/<id>-<name>` and registers it in
   `xtask/src/layers.rs` (`TABLE`); `cargo xtask layers` checks the registration and the dependency direction
-- `libs/` — vendored forks: `craft-libs` (its suite crates mirrored from `local-libs`), `egui` 6d518fc,
-  `winit` a517b38, `rustls-rustcrypto`
+- `libs/` — vendored forks: `craft-libs` (its suite crates mirrored from `local-libs`), `egui` 079906a,
+  `winit` 3fd7ae6, `rustls-rustcrypto`
 - `assets/` — `app-icon/` (placeholder!), `craft-fonts/` vendored (build input `CRAFT_FONTS_DIR`),
   `ATTRIBUTION.md`
 - `i18n/locales/` — TSV catalogs `context⇥English source⇥translation`, embedded by `build.rs`
