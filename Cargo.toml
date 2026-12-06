@@ -40,6 +40,9 @@ craft-platform = { path = "libs/craft-libs/crates/platform/", features = ["efram
 # and, for an app that lives in the tray or starts with the system (`default-features = false` for
 # the autostart alone, without a tray backend):
 #   craft-tray = { path = "libs/craft-libs/crates/tray/" }
+# and, as a dev-dependency of the crate that holds the UI tests, the keyboard-reach check
+# (`craft_a11y::assert_tab_reaches_all`):
+#   craft-a11y = { path = "libs/craft-libs/crates/a11y/" }
 
 # foundation
 log = "0.4"
