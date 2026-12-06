@@ -16,8 +16,8 @@ The template **has no upstream of its own**: it evolves with the craft standard
 
 | Tree | Origin | Revision | Sync |
 |---|---|---|---|
-| `libs/egui` | storytold/egui (fork of egui) | `6d518fc799681571963842f95b55a6b68431b15a` | the code (everything the build reads) is a mirror of `vendor/egui` in **`Styx-Studios/local-libs`**: change it there (`scripts/vendor.ps1`); the `sync-upstream` skill brings upstream fixes through that source. The suite's patches are in `PATCHES.md` |
-| `libs/winit` | storytold/winit (fork of winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | the same, with `vendor/winit` |
+| `libs/egui` | storytold/egui (fork of egui) | `079906a4e03f06680c1e971808416a25827c6685` | the code (everything the build reads) is a mirror of `vendor/egui` in **`Styx-Studios/local-libs`**: change it there (`scripts/vendor.ps1`); the `sync-upstream` skill brings upstream fixes through that source. The suite's patches are in `PATCHES.md` |
+| `libs/winit` | storytold/winit (fork of winit) | `3fd7ae64762f82a73b78bd24f453f82c4291067d` | the same, with `vendor/winit` |
 | `libs/craft-libs` | storytold/craft-libs | base `1e6f1278` | `sync-upstream`, **except** the crates below, whose source is `local-libs` |
 | `libs/craft-libs/crates/update`, `desktop-theme`, `icons`, `palette`, `ai-ui`, `mcp`, `platform`, `i18n`, `window` (the last three ours since 2026-12-04) | **`Styx-Studios/local-libs`** | `HASHES.<crate>` of the source | **out of `sync-upstream`**: change them in the source and replicate with `scripts/sync.ps1 -Crate <crate> -Mode push`; the copies here are mirrors, never edited in place. Their own tests run in this template (`cargo xtask libs`), not in the apps |
 | `libs/rustls-rustcrypto` | the suite's fork | — | `craft-update` pins this fork (the upstream alpha pulls rustls-webpki 0.102 only for `alg_id`) |
