@@ -44,12 +44,16 @@ jobs:
             echo "::warning::RELEASE_GUARD_SKIP=1: release guard skipped for $GITHUB_REF_NAME"
             exit 0
           fi
-          version=$(grep -m1 -E '^version = "' Cargo.toml | sed -E 's/^version = "([^"]*)".*/\1/')
+          version=$(grep -m1 -E '^version = "' Cargo.toml | sed -E 's/^version = "([^"]*)".*/\1/' || true)
+          if [ -z "$version" ]; then
+            echo "::error::no version line in the root Cargo.toml"
+            exit 1
+          fi
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match the version in Cargo.toml ($version)"
             exit 1
           fi
-          git fetch --quiet origin main
+          # origin/main comes from the checkout (fetch-depth: 0) and is current: the tag is pushed after main.
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::commit $GITHUB_SHA of tag $GITHUB_REF_NAME is not on main"
             exit 1
