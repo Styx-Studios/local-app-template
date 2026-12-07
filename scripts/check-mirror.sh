@@ -25,7 +25,9 @@ set -euo pipefail
 src_url=${LOCAL_LIBS_URL:-https://github.com/Styx-Studios/local-libs.git}
 ai_url=${LOCAL_AI_URL:-https://github.com/Styx-Studios/local-ai.git}
 branch=${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)}}
-# Stale mirrors fail where the code reaches `main`; MIRROR_STRICT=0/1 overrides.
+# Stale mirrors fail where the code reaches `main`; MIRROR_STRICT=0/1 overrides. The CI passes the
+# repository variable of that name: set it to 0 in an app that cannot follow a source change yet (the
+# release script reads it too), and delete it when the app is synced.
 strict=0
 if [ "$branch" = main ] || [ "${GITHUB_BASE_REF:-}" = main ]; then strict=1; fi
 strict=${MIRROR_STRICT:-$strict}
