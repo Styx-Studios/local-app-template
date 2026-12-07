@@ -161,4 +161,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Mirrored crates match the source (error if edited, or if old on the way to main)
+        env:
+          # Repository variable; 0 turns an old mirror back into a warning (see scripts/check-mirror.sh).
+          MIRROR_STRICT: ${{ vars.MIRROR_STRICT }}
         run: bash scripts/check-mirror.sh
