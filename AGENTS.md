@@ -38,7 +38,8 @@ changing anything:** the rules below are the summary, not the whole.
   line in the `Styx-Studios/local-deps` inventory. No git dependencies.
 - **Shared crates** (`craft-update`, `craft-mcp`, `craft-ai-ui`, `craft-icons`, `craft-palette`,
   `local-ai`, fonts): the copies under `libs/` are mirrors of `Styx-Studios/local-libs` and
-  `Styx-Studios/local-ai`. Change them at the source and sync; `scripts/check-mirror.sh` fails otherwise.
+  `Styx-Studios/local-ai`. Change them at the source and sync; `scripts/check-mirror.sh` fails on an edited copy, and on an old
+  one once the code is on its way to `main`.
 - **Secrets:** never read, copy or print keys, keystores, passphrases or `.env` files.
 
 ## Rules of this repository
