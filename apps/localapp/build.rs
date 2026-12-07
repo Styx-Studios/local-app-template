@@ -62,6 +62,7 @@ fn windows_resources() {
     res.set_icon("../../assets/app-icon/localapp.ico")
         .set("ProductName", "Local App")
         .set("FileDescription", "Local App - template of the Local suite")
+        .set("CompanyName", "Styx Studios")
         .set("LegalCopyright", "Copyright (c) the Local App authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "localapp.exe")
         .set("InternalName", "localapp");
