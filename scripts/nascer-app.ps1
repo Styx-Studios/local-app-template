@@ -149,6 +149,13 @@ if (Test-Path $xtaskLibs) {
   }
   Write-Output '  xtask: passo libs (testes do local-libs) removido; ele so roda no molde'
 }
+# O lock proprio do fork do TLS so serve aos testes dele no `xtask libs`: o app nascido compila o fork
+# dentro do proprio workspace.
+$forkLock = Join-Path $Root 'libs\rustls-rustcrypto\Cargo.lock'
+if (Test-Path $forkLock) {
+  if (-not $DryRun) { Remove-Item $forkLock }
+  Write-Output '  libs/rustls-rustcrypto/Cargo.lock (so dos testes do molde) removido'
+}
 # O ci.yml do molde tem um trecho so dele (entre os marcadores `# >>> template only` e
 # `# <<< template only`): o passo que roda `cargo xtask libs`. O app nascido nao tem o comando.
 $ciYml = Join-Path $Root '.github\workflows\ci.yml'
