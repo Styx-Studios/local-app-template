@@ -48,9 +48,10 @@ changing anything:** the rules below are the summary, not the whole.
   one in `libs/craft-libs`). Everything comes from crates.io (pinned by the lock) or from `libs/`.
 - **egui, winit and craft-libs from the vendored forks**, never from crates.io; never `lab-ui`.
 - **More of `libs/` has a single source:** `craft-desktop-theme`, `craft-platform`, `craft-i18n` and
-  `craft-window` are mirrors of `Styx-Studios/local-libs` too (`scripts/sync.ps1 -Crate <crate>`), and so is the code of `libs/egui` and `libs/winit` (`vendor/`
+  `craft-window` are mirrors of `Styx-Studios/local-libs` too (`scripts/sync.ps1 -Crate <crate>`), and so is the code of `libs/egui`, `libs/winit` and `libs/rustls-rustcrypto` (`vendor/`
   there, `scripts/vendor.ps1`). The template is where the local-libs crates are tested:
-  `cargo xtask libs` (also part of `cargo xtask ci`; `nascer-app.ps1` removes it from a born app).
+  `cargo xtask libs` (also part of `cargo xtask ci`; `nascer-app.ps1` removes it from a born app), which
+  also runs the TLS fork's own tests with the lock kept in `libs/rustls-rustcrypto/Cargo.lock`.
 - **Inherited crates the template dropped** (`craft-ui`, `craft-docpath`, `craft-atomic`, the
   `egui_system_font_provider` patch): README.md, "What the template does NOT bring", says which app to
   copy each from.

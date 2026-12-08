@@ -20,7 +20,7 @@ The template **has no upstream of its own**: it evolves with the craft standard
 | `libs/winit` | storytold/winit (fork of winit) | `3fd7ae64762f82a73b78bd24f453f82c4291067d` | the same, with `vendor/winit` |
 | `libs/craft-libs` | storytold/craft-libs | base `1e6f1278` | `sync-upstream`, **except** the crates below, whose source is `local-libs` |
 | `libs/craft-libs/crates/update`, `desktop-theme`, `icons`, `palette`, `ai-ui`, `mcp`, `platform`, `i18n`, `window` (the last three ours since 2026-12-04) | **`Styx-Studios/local-libs`** | `HASHES.<crate>` of the source | **out of `sync-upstream`**: change them in the source and replicate with `scripts/sync.ps1 -Crate <crate> -Mode push`; the copies here are mirrors, never edited in place. Their own tests run in this template (`cargo xtask libs`), not in the apps |
-| `libs/rustls-rustcrypto` | the suite's fork | — | `craft-update` pins this fork (the upstream alpha pulls rustls-webpki 0.102 only for `alg_id`) |
+| `libs/rustls-rustcrypto` | RustCrypto/rustls-rustcrypto `0.0.2-alpha` (crates.io) | — | the code is a mirror of `vendor/rustls-rustcrypto` in **`Styx-Studios/local-libs`**: change it there (`scripts/vendor.ps1 -Lib rustls-rustcrypto`). `craft-update` pins this fork; the suite's patches (no rustls-webpki 0.102, `rsa` 0.10) are in `PATCHES.md` |
 | `assets/craft-fonts` | mirror of **`Styx-Studios/local-libs`** (historical origin: storytold/craft-fonts) | tree checked against the source by `check-mirror` (no revision of its own) | build input (`CRAFT_FONTS_DIR`); a change of the fonts goes to `local-libs` (the single source) and is replicated with `sync.ps1 -Asset craft-fonts` |
 
 `scripts/check-mirror.sh` (CI and `cargo xtask ci`) fails on any copy edited here.
