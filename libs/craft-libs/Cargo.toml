@@ -39,3 +39,6 @@ eframe = { path = "../egui/crates/eframe/" }
 egui_demo_lib = { path = "../egui/crates/egui_demo_lib/" }
 egui_inspection = { path = "../egui/crates/egui_inspection/" }
 winit = { path = "../winit/" }
+# The suite's TLS provider fork, as the apps patch it: craft-update's tests (`cargo xtask libs`) build
+# against the code that ships, not the crates.io alpha.
+rustls-rustcrypto = { path = "../rustls-rustcrypto" }

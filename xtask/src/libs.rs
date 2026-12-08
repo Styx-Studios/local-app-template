@@ -22,7 +22,21 @@ pub const CRATES_ALL_FEATURES: &[&str] = &["craft-platform", "craft-i18n", "craf
 
 pub fn run() -> Result<(), String> {
     test(CRATES, &["--features", FEATURES])?;
-    test(CRATES_ALL_FEATURES, &["--all-features"])
+    test(CRATES_ALL_FEATURES, &["--all-features"])?;
+    test_tls_fork()
+}
+
+/// The suite's fork of `rustls-rustcrypto` (canonical tree in the local-libs `vendor/`): a workspace of
+/// its own, so its tests (the RSA known-answer vectors) run from its manifest, with the lock this
+/// template keeps for it (the apps' copies carry no lock: they build it inside their own).
+fn test_tls_fork() -> Result<(), String> {
+    let manifest = "libs/rustls-rustcrypto/Cargo.toml";
+    let mut c = super::cargo();
+    c.args(["test", "--locked", "--manifest-path", manifest]);
+    if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+        c.arg("--target-dir").arg(super::root().join("target"));
+    }
+    super::run(c, &format!("cargo test --locked --manifest-path {manifest}"))
 }
 
 fn test(crates: &[&str], features: &[&str]) -> Result<(), String> {
