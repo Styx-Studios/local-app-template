@@ -35,6 +35,11 @@ pub fn glob(pat: &str, path: &str) -> bool {
     rec(pat.as_bytes(), path.as_bytes())
 }
 
+/// A path pattern has a `/`, or names a root-level asset file by its extension (an app may keep `icon.ico` at the repository root).
+fn is_path_pattern(p: &str) -> bool {
+    p.contains('/') || Path::new(p).extension().and_then(|e| e.to_str()).is_some_and(|e| ASSET_EXT.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 fn backticked(cell: &str) -> impl Iterator<Item = &str> {
     cell.split('`').skip(1).step_by(2)
 }
@@ -47,7 +52,7 @@ pub fn parse(md: &str) -> (Vec<String>, Vec<String>) {
         if cells.len() < 5 {
             continue;
         }
-        pats.extend(backticked(cells[0]).filter(|p| p.contains('/')).map(str::to_string));
+        pats.extend(backticked(cells[0]).filter(|p| is_path_pattern(p)).map(str::to_string));
         licences.extend(backticked(cells[4]).filter(|p| p.contains('/')).map(str::to_string));
     }
     (pats, licences)
@@ -125,6 +130,8 @@ mod tests {
         assert!(glob("docs/images/*-tetons.jpg", "docs/images/ba-tetons.jpg"));
         assert!(!glob("docs/images/*.jpg", "docs/images/sub/x.jpg"));
         assert!(glob("assets/app-icon/", "assets/app-icon/hicolor/16x16/apps/x.png"));
+        assert!(is_path_pattern("icon.ico") && is_path_pattern("a/b") && !is_path_pattern("NOTICE"));
+        assert!(glob("icon.ico", "icon.ico") && !glob("icon.ico", "x/icon.ico"));
         assert!(!glob("assets/app-icon/", "assets/app-iconx/b.png"));
     }
 
