@@ -35,7 +35,7 @@ changing anything:** the rules below are the summary, not the whole.
     AccessKit tree;
   - docs that the change made false (README, ROADMAP, this file) fixed in the same change.
 - **Dependencies:** every added, removed or updated dependency needs the committed `Cargo.lock` and a
-  line in the `Styx-Studios/local-deps` inventory. No git dependencies.
+  line in the suite's dependency inventory (kept in a private repository of the organization). No git dependencies.
 - **Shared crates** (`craft-update`, `craft-mcp`, `craft-ai-ui`, `craft-icons`, `craft-palette`,
   `local-ai`, fonts): the copies under `libs/` are mirrors of `Styx-Studios/local-libs` and
   `Styx-Studios/local-ai`. Change them at the source and sync; `scripts/check-mirror.sh` fails on an edited copy, and on an old
