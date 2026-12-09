@@ -40,7 +40,7 @@ jobs:
           sudo apt-get update >/dev/null && apt-get install -s --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev mesa-vulkan-drivers pkg-config fonts-dejavu-core | grep -c '^Inst' ; apt-get install -s libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev mesa-vulkan-drivers pkg-config fonts-dejavu-core | grep -c '^Inst'; echo '--- END PILOT'
           ok=0
           for try in 1 2 3; do
-            sudo timeout --kill-after=10 60 apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update && ok=1 && break
+            sudo timeout --kill-after=10 $([ $try = 1 ] && echo 1 || echo 60) apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update && ok=1 && break
             echo "apt: attempt $try failed - the next one skips the regional mirror of the runner"
             # apt-mirrors.txt lists the regional mirror first and archive.ubuntu.com next; a missing file changes nothing
             sudo sed -i '/ec2\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt || true
@@ -49,7 +49,7 @@ jobs:
           [ "$ok" = 1 ]
           ok=0
           for try in 1 2 3; do
-            sudo timeout --kill-after=10 180 apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev \
+            sudo timeout --kill-after=10 $([ $try = 1 ] && echo 2 || echo 180) apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev \
               libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev \
               mesa-vulkan-drivers pkg-config fonts-dejavu-core && ok=1 && break
             echo "apt: attempt $try failed - the next one skips the regional mirror of the runner"
