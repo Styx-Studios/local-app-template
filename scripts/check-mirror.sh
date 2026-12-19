@@ -17,7 +17,10 @@
 # Which source: on the app's `main`, the sources' `main`. On any other branch, the sources' branch of
 # the same name when it exists (a change of the source and its rollout to a pilot app go together,
 # before either is merged), else their `main`.
-# craft-libs crates that do not come from the local-libs (craft-ui...) are not checked.
+# Every folder in libs/craft-libs/crates is a crate of the local-libs (checked as above) or one of the apps'
+# own crates inherited from the upstream craft-libs, listed for the whole suite in own_crates below (not
+# checked). Any other folder is an error: a copy whose crate the local-libs removed or renamed (stale, as
+# above) or a copy renamed in the app, which nothing would check otherwise.
 # Usage: scripts/check-mirror.sh   (at the app root, inside a git checkout)
 #   LOCAL_LIBS_URL / LOCAL_AI_URL and LOCAL_LIBS_REF / LOCAL_AI_REF override the source and its ref,
 #   e.g. a local clone, to test a change of the source before it is pushed.
@@ -87,8 +90,23 @@ check() {
     fail=1
   fi
 }
-for crate in $(git --git-dir="$work/src.git" ls-tree --name-only refs/check/src crates/ | sed 's#^crates/##'); do
+src_crates=$(git --git-dir="$work/src.git" ls-tree --name-only refs/check/src crates/ | sed 's#^crates/##')
+for crate in $src_crates; do
   check "crates/$crate" "libs/craft-libs/crates/$crate" "-Crate $crate"
+done
+# The apps' own craft-libs crates (inherited from the upstream, never in the local-libs). A port that brings a
+# new one adds it here, in the template.
+own_crates="atomic docpath fonts-build jpeg keymap media menu pdf print quit settings ui vectorcraft-format"
+src_words=" $(echo $src_crates) "
+for crate in $(git ls-tree -d --name-only "$tree:libs/craft-libs/crates" 2>/dev/null); do
+  case $src_words in *" $crate "*) continue ;; esac
+  case " $own_crates " in *" $crate "*) echo "own: libs/craft-libs/crates/$crate (the app's, not mirrored)"; continue ;; esac
+  if [ -n "$(git --git-dir="$work/src.git" log -1 --format=%h refs/check/src -- "crates/$crate")" ]; then
+    stale "libs/craft-libs/crates/$crate: the local-libs no longer has crates/$crate (removed or renamed there); delete the copy or follow the rename"
+  else
+    echo "::error::libs/craft-libs/crates/$crate is neither a crate of the local-libs nor one of own_crates (scripts/check-mirror.sh): renamed in the app? Use the source's name, or list it in own_crates in the template"
+    fail=1
+  fi
 done
 for asset in $(git --git-dir="$work/src.git" ls-tree --name-only refs/check/src assets/ 2>/dev/null | sed 's#^assets/##'); do
   check "assets/$asset" "assets/$asset" "-Asset $asset"
