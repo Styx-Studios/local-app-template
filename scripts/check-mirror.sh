@@ -84,7 +84,7 @@ check() {
     if [ "$t" = "$app_tree" ]; then found=$c; break; fi
   done
   if [ -n "$found" ]; then
-    stale "$app_path: stale mirror (equal to the source at ${found:0:7}); run sync.ps1 $how -Mode push"
+    stale "$app_path: stale mirror (equal to the source at ${found:0:7}); run sync.ps1 $how -Mode push -Dirs <this worktree> in the local-libs"
   else
     echo "::error::$app_path is no version of $src_path in the local-libs (edited in the app?)"
     fail=1
@@ -98,6 +98,11 @@ done
 # new one adds it here, in the template.
 own_crates="atomic docpath fonts-build jpeg keymap media menu pdf print quit settings ui vectorcraft-format"
 src_words=" $(echo $src_crates) "
+# A loose file there is no crate either: nothing would check it (the template keeps none; .gitkeep is fine).
+for f in $(git ls-tree "$tree:libs/craft-libs/crates" 2>/dev/null | awk -F'\t' '{ split($1, m, " ") } m[2] != "tree" && $2 != ".gitkeep" { print $2 }'); do
+  echo "::error::libs/craft-libs/crates/$f is a loose file, not a crate folder: move it into a crate or delete it"
+  fail=1
+done
 for crate in $(git ls-tree -d --name-only "$tree:libs/craft-libs/crates" 2>/dev/null); do
   case $src_words in *" $crate "*) continue ;; esac
   case " $own_crates " in *" $crate "*) echo "own: libs/craft-libs/crates/$crate (the app's, not mirrored)"; continue ;; esac
@@ -172,7 +177,7 @@ for lib in egui winit rustls-rustcrypto; do
     fail=1
     continue
   fi
-  check_vendor "$work/src.git" "vendor/$lib" "libs/$lib" "run vendor.ps1 -Lib $lib -Mode push"
+  check_vendor "$work/src.git" "vendor/$lib" "libs/$lib" "run vendor.ps1 -Lib $lib -Mode push -Dirs <this worktree> in the local-libs"
 done
 if has_dir libs/local-ai; then
   clone_source "$ai_url" "$work/ai.git" "${LOCAL_AI_REF:-}"
