@@ -16,6 +16,8 @@
 #        LocalApp                    -> <Name sem espacos>     (struct, ids do WiX, chave de registro)
 #        localapp                    -> <id>                   (crate, binario, prefixo das crates)
 #   4. Gera GUIDs NOVOS para o MSI (UpgradeCode e Component GUIDs) - nunca reusa os do molde.
+#   4b. Cria .github/workflow-exceptions.txt com as trocas de nome dos workflows (o release.sh recusa
+#      app sem ele: check-workflows.py, no dev-notes).
 #   5. Marca de novo como executaveis (git add --chmod=+x) os scripts que o molde tem com modo 755:
 #      um repo copiado no Windows perde o modo.
 #   6. Lista o que mudou e o que ainda e manual (icone, tagline, entrada no catalogo).
@@ -168,6 +170,34 @@ if (Test-Path $ciYml) {
     Write-Output '  ci.yml: trecho template only (testes do local-libs) removido'
   }
 }
+
+# ---- 2c. o arquivo de excecoes do comparador de workflows ---------------------------------------
+# O release.sh compara o ci.yml e o release.yml do app com os do molde (check-workflows.py, dev-notes) e recusa
+# app sem .github/workflow-exceptions.txt. O app nasce com ele: so as trocas de nome que este script fez
+# nos workflows, na ordem em que o comparador as aplica ao molde (com.localapp.app antes de localapp).
+$excFile = Join-Path $Root '.github\workflow-exceptions.txt'
+$excText = @(
+  '# Differences from the local-app-template workflows (ci.yml, release.yml) that this app keeps on purpose.',
+  '# Checked by check-workflows.py (dev-notes, Styx-Studios-Crates/scripts): any other difference is an error.',
+  '# Change a workflow -> run `check-workflows.py --write <app>` and give every new block its reason.',
+  '# "subst" lines rename the template''s placeholders; "extra path | reason" lists the workflows and composite',
+  '# actions the template does not have; each "@@ file | reason" block is one diff hunk',
+  '# ("-" template, "+" this app, " " context).',
+  '',
+  "subst com.localapp.app => com.$Id.app",
+  "subst localapp => $Id",
+  "subst LOCALAPP => $IdUpper",
+  "subst Local App => $Name_"
+) -join "`n"
+if (Test-Path $excFile) { throw "nascer-app: $excFile ja existe (o molde nao tem esse arquivo)." }
+if ($Name_ -notmatch '^[A-Za-z0-9 ._-]+$') {
+  Write-Output "  AVISO: o nome '$Name_' tem caractere que o check-workflows.py nao aceita num subst ([A-Za-z0-9 ._-]): ajuste a linha 'subst Local App' a mao"
+}
+if (-not $DryRun) {
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $excFile) | Out-Null
+  [System.IO.File]::WriteAllText($excFile, $excText + "`n", (New-Object System.Text.UTF8Encoding($false)))
+}
+Write-Output '  .github/workflow-exceptions.txt: criado com as trocas de nome (subst) dos workflows'
 
 # ---- 3. modo executavel -------------------------------------------------------------------------
 $executables = @('packaging/arch/PKGBUILD', 'packaging/env.sh', 'packaging/fonts.sh', 'packaging/icons.sh',
