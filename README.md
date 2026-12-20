@@ -59,8 +59,9 @@ decisions only you make.
       entry to `crates/update/src/suite.rs` (`pub const <APP>: App = .`) **and** to the `SUITE` list
       (adjust its size), with the real id, name, tagline and repo. Run the crate's tests here
       (`sync.ps1 -Crate update -Mode push -Dirs <this template>`, then `cargo xtask libs`).
-   2. `powershell -File scripts/sync.ps1 -Mode push` — copies the crate to every app's `libs/craft-libs`
-      and compares by hash. Commit the source (with `HASHES.update`) and then each app.
+   2. `powershell -File scripts/sync.ps1 -Crate update -Mode push -Dirs <app worktrees>` (one worktree per app,
+      comma-separated) — copies the crate to each app's `libs/craft-libs` and compares by hash. Commit the source
+      (with `HASHES.update`) and then each app branch.
    3. Here: replace the `App` declared in `apps/localapp/src/suite_entry.rs` with
       `craft_update::suite::<APP>` and delete the template notice from the file.
 7. **Dependencies**: register every new dependency in the `Styx-Studios/local-deps` inventory

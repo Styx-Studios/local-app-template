@@ -10,10 +10,21 @@
 //! The roll sticks to the bottom only while the reader is at the bottom: scrolling up during a
 //! stream never pulls the view back, and a button offers the way down. `Enter` sends,
 //! `Shift+Enter` breaks the line, and an `Enter` that belongs to an IME composition sends nothing.
+//!
+//! The assistant's turns are drawn as Markdown (`crate::markdown`); the text kept is the one the
+//! model wrote. A failure is read into a sentence ([`crate::problem::Problem`]), and the app may put a
+//! note of its own under a turn ([`ChatPanel::set_note`]) that never joins the conversation.
 
 use crate::policy::{ContextInfo, ContextSource, WindowPolicy, window};
+use crate::problem::{Problem, ProblemKind};
 
 pub use crate::policy::{Line, Role};
+
+/// What stands in a request for an answer that left no words in the roll (the request failed or was
+/// stopped before any word, or the answer was only something the app acted on). Model-facing, not
+/// UI: some models' chat templates refuse two questions in a row, so the gap gets a turn of its
+/// own. An app that knows better words sets them with [`ChatPanel::set_silent_turn`].
+pub const SILENT_TURN: &str = "(No words in this turn: the request failed or was stopped, or the app acted on the answer without words.)";
 
 /// What the panel asks the app to do after a frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,10 +67,106 @@ pub struct ChatLabels<'a> {
     pub to_end: &'a str,
 }
 
+/// The panel's words that came after [`ChatLabels`], in the app's language. [`ChatPanel::show`]
+/// uses [`ChatTexts::ENGLISH`]; an app that translates them calls [`ChatPanel::show_with`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatTexts<'a> {
+    /// A 401 or 403: the provider refused the key.
+    pub key_refused: &'a str,
+    /// A 404: the model or the address is not there.
+    pub not_found: &'a str,
+    /// A 429: a rate limit or a quota.
+    pub rate_limited: &'a str,
+    /// A 5xx: the provider is down.
+    pub unavailable: &'a str,
+    /// The provider took too long.
+    pub timeout: &'a str,
+    /// The provider could not be reached.
+    pub network: &'a str,
+    /// Any other error the provider answered with.
+    pub provider_failed: &'a str,
+    /// The fold under a failure with the whole text the client gave.
+    pub details: &'a str,
+}
+
+impl ChatTexts<'static> {
+    pub const ENGLISH: Self = Self {
+        key_refused: "The provider refused the API key.",
+        not_found: "The provider did not find the model or the address.",
+        rate_limited: "The provider's limit was reached. Wait a moment and retry.",
+        unavailable: "The provider is unavailable right now. Retry in a moment.",
+        timeout: "The provider took too long to answer.",
+        network: "Could not reach the provider. Check the address and the network.",
+        provider_failed: "The provider answered with an error.",
+        details: "Details",
+    };
+}
+
+impl Default for ChatTexts<'static> {
+    fn default() -> Self {
+        Self::ENGLISH
+    }
+}
+
+impl ChatTexts<'_> {
+    /// The sentence for a kind of failure; `None` for the app's own sentences, shown as they are.
+    fn sentence(&self, kind: ProblemKind) -> Option<&str> {
+        match kind {
+            ProblemKind::KeyRefused => Some(self.key_refused),
+            ProblemKind::NotFound => Some(self.not_found),
+            ProblemKind::RateLimited => Some(self.rate_limited),
+            ProblemKind::Unavailable => Some(self.unavailable),
+            ProblemKind::Timeout => Some(self.timeout),
+            ProblemKind::Network => Some(self.network),
+            ProblemKind::Provider => Some(self.provider_failed),
+            ProblemKind::Other => None,
+        }
+    }
+}
+
+/// How the app's note under a turn looks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NoteTone {
+    /// A side remark ("The document was not changed.").
+    #[default]
+    Quiet,
+    /// Something the reader should not miss (an edit that could not be applied).
+    Warning,
+}
+
+/// The app's own line under a turn: never part of what the model, a copy or an insert gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Note {
+    /// The line of the roll it goes under.
+    after: usize,
+    text: String,
+    tone: NoteTone,
+}
+
+/// A request that failed: the text as the app gave it, read, and the lines to send again.
+struct Failure {
+    /// The text the app gave, compared with `ChatLabels::not_configured`.
+    raw: String,
+    /// The app said there is no connection to send to ([`ChatPanel::finish_unconfigured`]).
+    unconfigured: bool,
+    problem: Problem,
+    request: Vec<Line>,
+    /// What streamed before the failure is the roll's last line: a retry replaces it with the
+    /// answer that comes (only once words come), so the roll never holds two answers in a row.
+    partial: bool,
+}
+
 /// The conversation beside the document.
 pub struct ChatPanel {
     pub open: bool,
     lines: Vec<Line>,
+    /// The app's notes, each under a line of `lines`; kept apart so they never reach the model.
+    notes: Vec<Note>,
+    /// Each line of `lines` read as Markdown, with the length of the text it was read from: a line
+    /// is read again only when its text changed.
+    parsed: Vec<(usize, crate::markdown::Parsed)>,
+    /// The streaming answer read as Markdown, with the length it had: read again only when it grew.
+    parsed_answer: (usize, crate::markdown::Parsed),
     input: String,
     /// The answer being streamed.
     answer: String,
@@ -67,17 +174,22 @@ pub struct ChatPanel {
     /// An IME is composing: the next Enter belongs to it, not to the panel.
     composing: bool,
     /// The failed request, kept so "retry" resends the same thing.
-    error: Option<(String, Vec<Line>)>,
+    error: Option<Failure>,
     /// What the app must send, once the frame that produced it ends.
     request: Option<Vec<Line>>,
     /// The last request sent, kept so a failure can send the same thing again.
     last_request: Option<Vec<Line>>,
+    /// The line a retry will replace (the partial answer of the failed try): it leaves the roll only
+    /// when the new try brings words, so a retry that fails again keeps it.
+    replacing: Option<usize>,
     stick: bool,
     /// Set to scroll the roll to the end on the next frame (the "down" button, a send, a retry).
     scroll_end: bool,
     /// Not at the bottom: the "down" button is offered.
     away: bool,
     system: String,
+    /// What stands in a request for an answer without words ([`SILENT_TURN`] unless the app says).
+    silent: String,
     context: Option<ContextSource>,
     policy: WindowPolicy,
     last_context: Option<ContextInfo>,
@@ -88,6 +200,9 @@ impl Default for ChatPanel {
         Self {
             open: false,
             lines: Vec::new(),
+            notes: Vec::new(),
+            parsed: Vec::new(),
+            parsed_answer: (0, crate::markdown::Parsed::default()),
             input: String::new(),
             answer: String::new(),
             busy: false,
@@ -95,10 +210,12 @@ impl Default for ChatPanel {
             error: None,
             request: None,
             last_request: None,
+            replacing: None,
             stick: true,
             scroll_end: false,
             away: false,
             system: String::new(),
+            silent: SILENT_TURN.to_string(),
             context: None,
             policy: WindowPolicy::default(),
             last_context: None,
@@ -110,6 +227,12 @@ impl ChatPanel {
     /// The app's system prompt (its vocabulary, its language).
     pub fn set_system(&mut self, system: impl Into<String>) {
         self.system = system.into();
+    }
+
+    /// What stands in a request for an answer that left no words ([`SILENT_TURN`] by default): the
+    /// app's own account of why, say ("the answer was only an edit, which the app made").
+    pub fn set_silent_turn(&mut self, text: impl Into<String>) {
+        self.silent = text.into();
     }
 
     /// The document side of the next request.
@@ -138,9 +261,28 @@ impl ChatPanel {
         self.last_context.as_ref()
     }
 
-    /// The last answer, for "insert into the note".
+    /// The answer to the last question, for "insert into the note": `None` when that question got no
+    /// words (it failed, was stopped, or was answered only by what the app did), never an older answer.
     pub fn last_answer(&self) -> Option<&str> {
-        self.lines.iter().rev().find(|line| line.role == Role::Assistant).map(|line| line.text.as_str())
+        self.lines.last().filter(|line| line.role == Role::Assistant).map(|line| line.text.as_str())
+    }
+
+    /// The app's own line under the last turn of the roll (the answer just finished, or the question
+    /// when the answer had no words): what happened to the document, say. It is drawn with the turn
+    /// and never goes to the model, nor into [`Self::last_answer`] (copy, insert). A second note on
+    /// the same turn replaces the first. `false` when the roll is empty and there is nothing to put
+    /// it under. Call it after [`Self::finish`].
+    pub fn set_note(&mut self, text: impl Into<String>, tone: NoteTone) -> bool {
+        let Some(after) = self.lines.len().checked_sub(1) else { return false };
+        self.notes.retain(|note| note.after != after);
+        self.notes.push(Note { after, text: text.into(), tone });
+        true
+    }
+
+    /// The note under the last turn, if it has one.
+    pub fn note(&self) -> Option<(&str, NoteTone)> {
+        let last = self.lines.len().checked_sub(1)?;
+        self.notes.iter().find(|note| note.after == last).map(|note| (note.text.as_str(), note.tone))
     }
 
     /// The request built by the last send/retry; the app takes it and starts the stream.
@@ -180,16 +322,43 @@ impl ChatPanel {
         self.submit()
     }
 
-    /// Builds the request for `question`, applying the window policy.
+    /// Builds the request for `question`, applying the window policy. A question that got no words
+    /// is followed by the silent turn, so the roles alternate as the model expects; the roll keeps
+    /// no such turn.
     fn build(&mut self, question: &str) -> Vec<Line> {
-        let history: Vec<(Role, String)> = self.lines.iter().map(|line| (line.role, line.text.clone())).collect();
-        let (lines, info) = window(&self.system, self.context.as_ref(), &history, question, &self.policy);
+        let mut history: Vec<(Role, String)> = Vec::with_capacity(self.lines.len() + 1);
+        for line in &self.lines {
+            match (line.role, history.last_mut()) {
+                (Role::User, Some((Role::User, _))) => history.push((Role::Assistant, self.silent.clone())),
+                // Two answers in a row (a replayed transcript, `push_answer`): one turn, so the
+                // roles still alternate.
+                (Role::Assistant, Some((Role::Assistant, before))) => {
+                    before.push_str("\n\n");
+                    before.push_str(&line.text);
+                    continue;
+                }
+                _ => {}
+            }
+            history.push((line.role, line.text.clone()));
+        }
+        if history.last().is_some_and(|(role, _)| *role == Role::User) {
+            history.push((Role::Assistant, self.silent.clone()));
+        }
+        let (lines, mut info) = window(&self.system, self.context.as_ref(), &history, question, &self.policy);
+        // The chip counts the turns of the roll: the stand-ins are not the reader's.
+        if let Some(info) = info.as_mut() {
+            let sent_silent = lines.iter().filter(|line| line.role == Role::Assistant && line.text == self.silent).count();
+            info.turns = info.turns.saturating_sub(sent_silent);
+            info.kept = self.lines.len();
+        }
         self.last_context = info;
         lines
     }
+
     /// Starts the failed request again (the same lines, not a re-interpretation).
     pub fn retry(&mut self) -> bool {
-        let Some((_, request)) = self.error.take() else { return false };
+        let Some(Failure { request, partial, .. }) = self.error.take() else { return false };
+        self.replacing = (partial && self.lines.last().is_some_and(|line| line.role == Role::Assistant)).then(|| self.lines.len() - 1);
         self.last_request = Some(request.clone());
         self.busy = true;
         self.stick = true;
@@ -201,6 +370,9 @@ impl ChatPanel {
     /// A piece of the answer arrived.
     pub fn push(&mut self, delta: &str) {
         self.answer.push_str(delta);
+        if has_words(&self.answer) {
+            self.drop_replaced();
+        }
         if self.stick {
             self.scroll_end = true;
         }
@@ -211,23 +383,34 @@ impl ChatPanel {
         self.busy = false;
         match result {
             Ok(whole) => {
-                let text = if self.answer.is_empty() { whole } else { std::mem::take(&mut self.answer) };
-                if !text.trim().is_empty() {
-                    self.lines.push(Line { role: Role::Assistant, text });
-                }
+                // Blanks streamed and the whole text at the end: the whole text is the answer.
+                let streamed = std::mem::take(&mut self.answer);
+                let text = if has_words(&streamed) { streamed } else { whole };
+                self.settle(text);
             }
             Err(error) => {
-                if !self.answer.is_empty() {
-                    let partial = std::mem::take(&mut self.answer);
-                    self.lines.push(Line { role: Role::Assistant, text: partial });
-                }
+                let text = std::mem::take(&mut self.answer);
+                // What streamed, or the earlier try's words a retry kept: the roll's last line.
+                let kept = self.replacing.is_some();
+                let partial = self.settle(text) || kept;
                 // The request that failed is the one to resend, byte for byte.
                 let request = self.last_request.clone().unwrap_or_default();
-                self.error = Some((error, request));
+                self.error = Some(Failure { problem: Problem::read(&error), raw: error, unconfigured: false, request, partial });
             }
         }
         if self.stick {
             self.scroll_end = true;
+        }
+    }
+
+    /// The request could not start because there is no connection (or it lacks a key or a model):
+    /// like `finish(Err(message))`, and the failure offers the connections form
+    /// ([`ChatAction::Settings`]) beside retry. A plain `finish(Err(..))` whose text is the app's
+    /// `ChatLabels::not_configured` is taken the same way.
+    pub fn finish_unconfigured(&mut self, message: impl Into<String>) {
+        self.finish(Err(message.into()));
+        if let Some(failure) = self.error.as_mut() {
+            failure.unconfigured = true;
         }
     }
 
@@ -235,18 +418,42 @@ impl ChatPanel {
     pub fn stopped(&mut self) {
         self.busy = false;
         self.error = None;
-        if !self.answer.is_empty() {
-            let partial = std::mem::take(&mut self.answer);
-            self.lines.push(Line { role: Role::Assistant, text: partial });
-        }
+        let text = std::mem::take(&mut self.answer);
+        self.settle(text);
         if self.stick {
             self.scroll_end = true;
         }
     }
 
+    /// An answer ended (finished, failed or stopped) with `text`: words become a turn, in place of
+    /// the line a retry replaces; no words (none, or only spaces) leave the roll as it was, the
+    /// earlier try's words included. Whether `text` became a turn.
+    fn settle(&mut self, text: String) -> bool {
+        if !has_words(&text) {
+            self.replacing = None;
+            return false;
+        }
+        self.drop_replaced();
+        self.lines.push(Line { role: Role::Assistant, text });
+        true
+    }
+
+    /// The line a retry replaces leaves the roll: the new try brought words.
+    fn drop_replaced(&mut self) {
+        let Some(index) = self.replacing.take() else { return };
+        if index + 1 == self.lines.len() {
+            self.lines.pop();
+            self.parsed.truncate(index);
+            self.notes.retain(|note| note.after != index);
+        }
+    }
+
     /// Forgets the conversation (the app keeps whatever it wants of it).
     pub fn clear(&mut self) {
+        self.replacing = None;
         self.lines.clear();
+        self.notes.clear();
+        self.parsed.clear();
         self.answer.clear();
         self.error = None;
         self.last_context = None;
@@ -262,15 +469,44 @@ impl ChatPanel {
         }
     }
 
-    /// Draws the panel. The app owns the side panel; this is its content.
+    /// Draws the panel with the English [`ChatTexts`]. The app owns the side panel; this is its
+    /// content.
     pub fn show(&mut self, ui: &mut egui::Ui, labels: &ChatLabels<'_>) -> ChatAction {
+        self.show_with(ui, labels, &ChatTexts::ENGLISH)
+    }
+
+    /// Brings the Markdown of the roll up to date: new lines are read, changed ones read again, the
+    /// rest kept as they were.
+    fn refresh_parsed(&mut self) {
+        self.parsed.truncate(self.lines.len());
+        for (index, line) in self.lines.iter().enumerate() {
+            let fresh = self.parsed.get(index).is_some_and(|(len, _)| *len == line.text.len());
+            if fresh {
+                continue;
+            }
+            let parsed = if line.role == Role::Assistant { crate::markdown::parse(&line.text) } else { crate::markdown::Parsed::default() };
+            match self.parsed.get_mut(index) {
+                Some(slot) => *slot = (line.text.len(), parsed),
+                None => self.parsed.push((line.text.len(), parsed)),
+            }
+        }
+        if self.answer.is_empty() {
+            self.parsed_answer = (0, crate::markdown::Parsed::default());
+        } else if self.parsed_answer.0 != self.answer.len() {
+            self.parsed_answer = (self.answer.len(), crate::markdown::parse(&self.answer));
+        }
+    }
+
+    /// Draws the panel, with the app's words for everything.
+    pub fn show_with(&mut self, ui: &mut egui::Ui, labels: &ChatLabels<'_>, texts: &ChatTexts<'_>) -> ChatAction {
         let mut action = ChatAction::None;
+        self.refresh_parsed();
 
         // Header: what is answering, and the three things one can do about it.
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(labels.title).strong());
-            ui.label(egui::RichText::new(labels.model).small().weak());
+            ui.label(egui::RichText::new(labels.model).small().color(quiet(ui)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if crate::close_button(ui, labels.close).clicked() {
                     action = ChatAction::Close;
@@ -331,7 +567,7 @@ impl ChatPanel {
 
             // The chip: what the last request really sent.
             if let Some(info) = &self.last_context {
-                ui.label(egui::RichText::new((labels.chip)(info)).small().weak());
+                ui.label(egui::RichText::new((labels.chip)(info)).small().color(quiet(ui)));
             }
 
             if self.away {
@@ -355,30 +591,26 @@ impl ChatPanel {
                 let output = area.show(ui, |ui| {
                     if self.lines.is_empty() && self.answer.is_empty() && self.error.is_none() {
                         ui.add_space(6.0);
-                        ui.label(egui::RichText::new(labels.empty).weak());
+                        ui.label(egui::RichText::new(labels.empty).color(quiet(ui)));
                         for suggestion in labels.suggestions {
                             if ui.button(suggestion).clicked() {
                                 self.input = suggestion.clone();
                             }
                         }
                     }
-                    for line in &self.lines {
-                        turn(ui, line.role, &line.text);
+                    for (index, line) in self.lines.iter().enumerate() {
+                        turn(ui, line.role, &line.text, self.parsed.get(index).map(|(_, parsed)| parsed));
+                        if let Some(note) = self.notes.iter().find(|note| note.after == index) {
+                            note_line(ui, note);
+                        }
                     }
                     if !self.answer.is_empty() {
-                        turn(ui, Role::Assistant, &self.answer);
+                        turn(ui, Role::Assistant, &self.answer, Some(&self.parsed_answer.1));
                     }
-                    if let Some((error, _)) = &self.error {
-                        ui.add_space(4.0);
-                        egui::Frame::new().fill(ui.visuals().warn_fg_color.gamma_multiply(0.12)).inner_margin(6.0).corner_radius(4.0).show(
-                            ui,
-                            |ui| {
-                                ui.label(egui::RichText::new(error).small().color(ui.visuals().warn_fg_color));
-                                if ui.small_button(labels.retry).clicked() {
-                                    action = ChatAction::Retry;
-                                }
-                            },
-                        );
+                    if let Some(failure) = &self.error
+                        && let Some(chosen) = failure_box(ui, failure, labels, texts)
+                    {
+                        action = chosen;
                     }
                     // Only when the reader is away: at the end the roll is already stuck to it, and an
                     // explicit scroll would only unstick it by the width of a gap.
@@ -396,18 +628,88 @@ impl ChatPanel {
     }
 }
 
+/// Whether an answer has words (not nothing, not only spaces and line breaks).
+fn has_words(text: &str) -> bool {
+    !text.trim().is_empty()
+}
+
+/// The failed request: a sentence for what happened, the provider's own words cut short, the whole
+/// text folded under "Details", and the ways on (retry, and the connections form when that is
+/// where the fix is).
+fn failure_box(ui: &mut egui::Ui, failure: &Failure, labels: &ChatLabels<'_>, texts: &ChatTexts<'_>) -> Option<ChatAction> {
+    let mut action = None;
+    let problem = &failure.problem;
+    let tint = ui.visuals().warn_fg_color.gamma_multiply(0.12);
+    // The box's own fill, under its words: the colours are measured against it.
+    let background = crate::contrast::over(tint, ui.visuals().panel_fill);
+    let warn = crate::contrast::warning(ui.visuals(), background);
+    let weak = crate::contrast::quiet(ui.visuals(), background);
+    ui.add_space(4.0);
+    egui::Frame::new().fill(tint).inner_margin(6.0).corner_radius(4.0).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        match texts.sentence(problem.kind) {
+            Some(sentence) => {
+                ui.label(egui::RichText::new(sentence).color(warn));
+                let line = problem.line();
+                if !line.is_empty() {
+                    ui.label(egui::RichText::new(line).size(12.0).color(weak));
+                }
+            }
+            None => {
+                ui.label(egui::RichText::new(problem.line()).size(13.0).color(warn));
+            }
+        }
+        if problem.has_details() {
+            egui::CollapsingHeader::new(egui::RichText::new(texts.details).size(12.0)).id_salt("ai-chat-error-details").show(ui, |ui| {
+                ui.label(egui::RichText::new(&problem.details).size(12.0).color(weak));
+            });
+        }
+        ui.horizontal(|ui| {
+            if ui.small_button(labels.retry).clicked() {
+                action = Some(ChatAction::Retry);
+            }
+            // No connection: the way to make one, reached by Tab like any button.
+            let unconfigured =
+                failure.unconfigured || (!labels.not_configured.trim().is_empty() && failure.raw.trim() == labels.not_configured.trim());
+            if (unconfigured || problem.wants_settings()) && ui.small_button(labels.configure).clicked() {
+                action = Some(ChatAction::Settings);
+            }
+        });
+    });
+    action
+}
+
+/// The app's note under a turn, in a smaller face: quiet, or in the warning colour, either one
+/// readable on the panel (4.5:1). A label, so its text is its accessible name.
+fn note_line(ui: &mut egui::Ui, note: &Note) {
+    ui.add_space(2.0);
+    // 12 points, not egui's `small` (about 9): the note is read, not glanced at.
+    let text = egui::RichText::new(&note.text).size(12.0);
+    let text = match note.tone {
+        NoteTone::Quiet => text.color(quiet(ui)).italics(),
+        NoteTone::Warning => text.color(crate::contrast::warning(ui.visuals(), ui.visuals().panel_fill)),
+    };
+    ui.label(text);
+}
+
+/// egui's weak text, readable on the panel's fill.
+fn quiet(ui: &egui::Ui) -> egui::Color32 {
+    crate::contrast::quiet(ui.visuals(), ui.visuals().panel_fill)
+}
+
 /// One turn of the roll: who said it, and the text in the colour of that role.
-fn turn(ui: &mut egui::Ui, role: Role, text: &str) {
+fn turn(ui: &mut egui::Ui, role: Role, text: &str, parsed: Option<&crate::markdown::Parsed>) {
     ui.add_space(4.0);
     match role {
         Role::User => {
             ui.label(egui::RichText::new(format!("› {text}")).strong());
         }
-        Role::Assistant => {
-            ui.label(egui::RichText::new(text).size(14.0));
-        }
+        Role::Assistant => match parsed {
+            Some(parsed) => crate::markdown::show(ui, parsed, 14.0),
+            None => crate::markdown::show(ui, &crate::markdown::parse(text), 14.0),
+        },
         Role::System => {
-            ui.label(egui::RichText::new(text).small().weak());
+            ui.label(egui::RichText::new(text).small().color(quiet(ui)));
         }
     }
 }
@@ -495,5 +797,192 @@ mod tests {
         assert!(request.iter().any(|line| line.role == Role::User && line.text == "Resuma o documento"));
         assert!(!panel.ask("outra"), "one request at a time");
         assert!(panel.lines().iter().any(|line| line.role == Role::User && line.text == "Resuma o documento"));
+    }
+
+    /// The turns of a request, the system lines left out.
+    fn turns(request: &[Line]) -> Vec<(Role, &str)> {
+        request.iter().filter(|line| line.role != Role::System).map(|line| (line.role, line.text.as_str())).collect()
+    }
+
+    /// An answer without words leaves no turn in the roll, and the next request still alternates:
+    /// the gap gets the silent turn, never the earlier answer twice nor two questions in a row.
+    #[test]
+    fn a_question_after_an_answer_without_words_keeps_the_roles_alternating() {
+        let mut panel = panel();
+        panel.set_policy(WindowPolicy { turns: Turns::All, total_budget_chars: 10_000 });
+        assert!(panel.ask("primeira"));
+        let _ = panel.take_request();
+        panel.finish(Ok("um".into()));
+        assert!(panel.ask("segunda"));
+        let _ = panel.take_request();
+        panel.finish(Ok("  ".into()));
+        assert_eq!(panel.lines().len(), 3, "no turn in the roll for an answer without words");
+        assert!(panel.ask("terceira"));
+        let request = panel.take_request().expect("a request");
+        assert_eq!(
+            turns(&request),
+            [(Role::User, "primeira"), (Role::Assistant, "um"), (Role::User, "segunda"), (Role::Assistant, SILENT_TURN), (Role::User, "terceira")]
+        );
+        let info = panel.context_info();
+        assert!(info.is_none(), "no document, no chip");
+    }
+
+    /// A failure with nothing streamed, or a stop before the first word, is a gap too.
+    #[test]
+    fn a_failed_or_stopped_question_is_followed_by_the_silent_turn() {
+        let mut panel = panel();
+        panel.set_policy(WindowPolicy { turns: Turns::All, total_budget_chars: 10_000 });
+        assert!(panel.ask("falhou"));
+        let _ = panel.take_request();
+        panel.finish(Err("HTTP 503 Service Unavailable".into()));
+        assert!(panel.ask("parou"));
+        let _ = panel.take_request();
+        panel.stopped();
+        assert!(panel.ask("agora"));
+        let request = panel.take_request().expect("a request");
+        assert_eq!(
+            turns(&request),
+            [(Role::User, "falhou"), (Role::Assistant, SILENT_TURN), (Role::User, "parou"), (Role::Assistant, SILENT_TURN), (Role::User, "agora")]
+        );
+    }
+
+    /// The app's own words for the gap replace the default.
+    #[test]
+    fn the_app_can_word_the_silent_turn() {
+        let mut panel = panel();
+        panel.set_silent_turn("(só uma edição)");
+        assert!(panel.ask("edite"));
+        let _ = panel.take_request();
+        panel.finish(Ok(String::new()));
+        assert!(panel.ask("de novo"));
+        let request = panel.take_request().expect("a request");
+        assert_eq!(turns(&request), [(Role::User, "edite"), (Role::Assistant, "(só uma edição)"), (Role::User, "de novo")]);
+    }
+
+    /// A stream that failed half way, retried: the full answer replaces the partial one, and the
+    /// next request alternates (one answer per question).
+    #[test]
+    fn a_retried_partial_answer_is_replaced_not_followed() {
+        let mut panel = panel();
+        panel.set_policy(WindowPolicy { turns: Turns::All, total_budget_chars: 10_000 });
+        assert!(panel.ask("pergunta"));
+        let _ = panel.take_request();
+        panel.push("meia");
+        panel.finish(Err("sem rede".into()));
+        assert!(panel.retry());
+        let _ = panel.take_request();
+        panel.push("resposta inteira");
+        panel.finish(Ok(String::new()));
+        assert_eq!(panel.lines().len(), 2, "{:?}", panel.lines());
+        assert_eq!(panel.last_answer(), Some("resposta inteira"));
+        assert!(panel.ask("outra"));
+        let request = panel.take_request().expect("a request");
+        assert_eq!(turns(&request), [(Role::User, "pergunta"), (Role::Assistant, "resposta inteira"), (Role::User, "outra")]);
+    }
+
+    /// A retry that ends without words (a failure, a stop before the first word, an empty answer)
+    /// keeps the earlier try's words: the partial answer is only replaced by words.
+    #[test]
+    fn a_retry_without_words_keeps_the_partial_answer() {
+        type End = fn(&mut ChatPanel);
+        let ends: [(&str, End); 3] = [
+            ("a failure", |panel| panel.finish(Err("sem rede".into()))),
+            ("a stop", |panel| panel.stopped()),
+            ("an empty answer", |panel| panel.finish(Ok("  ".into()))),
+        ];
+        for (how, end) in ends {
+            let mut panel = panel();
+            assert!(panel.ask("pergunta"));
+            let _ = panel.take_request();
+            panel.push("meia");
+            panel.finish(Err("sem rede".into()));
+            assert!(panel.retry());
+            let _ = panel.take_request();
+            panel.push(" \n");
+            end(&mut panel);
+            assert_eq!(panel.lines().len(), 2, "{how}: {:?}", panel.lines());
+            assert_eq!(panel.last_answer(), Some("meia"), "{how}");
+        }
+        // A second retry still replaces it once words come.
+        let mut panel = panel();
+        assert!(panel.ask("pergunta"));
+        let _ = panel.take_request();
+        panel.push("meia");
+        panel.finish(Err("sem rede".into()));
+        assert!(panel.retry());
+        let _ = panel.take_request();
+        panel.finish(Err("sem rede de novo".into()));
+        assert!(panel.retry());
+        let _ = panel.take_request();
+        panel.finish(Ok("inteira".into()));
+        assert_eq!(panel.lines().len(), 2, "{:?}", panel.lines());
+        assert_eq!(panel.last_answer(), Some("inteira"));
+    }
+
+    /// A stream that sent only spaces and line breaks before failing or being stopped left no
+    /// answer: nothing joins the roll, and there is nothing to insert.
+    #[test]
+    fn a_partial_answer_of_only_spaces_is_no_answer() {
+        for stop in [false, true] {
+            let mut panel = panel();
+            assert!(panel.ask("pergunta"));
+            let _ = panel.take_request();
+            panel.push("  \n\t");
+            if stop {
+                panel.stopped();
+            } else {
+                panel.finish(Err("sem rede".into()));
+            }
+            assert_eq!(panel.lines().len(), 1, "stop {stop}: {:?}", panel.lines());
+            assert_eq!(panel.last_answer(), None, "stop {stop}");
+        }
+    }
+
+    /// Two answers in a row in the roll (a replayed transcript) go as one turn.
+    #[test]
+    fn two_answers_in_a_row_go_as_one_turn() {
+        let mut panel = panel();
+        panel.set_policy(WindowPolicy { turns: Turns::All, total_budget_chars: 10_000 });
+        assert!(panel.ask("pergunta"));
+        let _ = panel.take_request();
+        panel.finish(Ok("um".into()));
+        panel.push_answer("dois");
+        assert!(panel.ask("outra"));
+        let request = panel.take_request().expect("a request");
+        assert_eq!(turns(&request), [(Role::User, "pergunta"), (Role::Assistant, "um\n\ndois"), (Role::User, "outra")]);
+    }
+
+    /// The chip counts the roll's turns: the stand-ins are not among them.
+    #[test]
+    fn the_chip_does_not_count_the_silent_turns() {
+        let mut panel = panel();
+        panel.set_policy(WindowPolicy { turns: Turns::All, total_budget_chars: 10_000 });
+        panel.set_context(Some(ContextSource::new(ContextKind::Note, "a nota", "texto", 1_000, Side::Tail)));
+        assert!(panel.ask("sem palavras"));
+        let _ = panel.take_request();
+        panel.finish(Ok(String::new()));
+        assert!(panel.ask("outra"));
+        let info = panel.context_info().expect("the chip's numbers");
+        assert_eq!((info.turns, info.kept), (1, 1), "{info:?}");
+    }
+
+    /// Insert takes the answer to the last question: when that one had no words, there is nothing
+    /// to insert, not the answer before it.
+    #[test]
+    fn the_last_answer_is_never_an_older_one() {
+        let mut panel = panel();
+        assert!(panel.ask("primeira"));
+        let _ = panel.take_request();
+        panel.finish(Ok("resposta antiga".into()));
+        assert_eq!(panel.last_answer(), Some("resposta antiga"));
+        assert!(panel.ask("segunda"));
+        assert_eq!(panel.last_answer(), None, "a question waiting has no answer yet");
+        let _ = panel.take_request();
+        panel.finish(Ok(String::new()));
+        assert_eq!(panel.last_answer(), None, "the answer without words left nothing to insert");
+        assert!(panel.ask("terceira"));
+        let _ = panel.take_request();
+        panel.finish(Err("sem rede".into()));
+        assert_eq!(panel.last_answer(), None, "a failure with nothing streamed neither");
     }
 }
