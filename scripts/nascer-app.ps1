@@ -171,12 +171,14 @@ if (Test-Path $ciYml) {
   }
 }
 
-# ---- 2c. o arquivo de excecoes do comparador de workflows ---------------------------------------
-# O release.sh compara o ci.yml e o release.yml do app com os do molde (check-workflows.py, dev-notes) e recusa
-# app sem .github/workflow-exceptions.txt. O app nasce com ele: so as trocas de nome que este script fez
-# nos workflows, na ordem em que o comparador as aplica ao molde (com.localapp.app antes de localapp).
+# ---- 2c. the workflow comparator's exceptions file ----------------------------------------------
+# release.sh compares the app's ci.yml and release.yml with the template's (check-workflows.py, dev-notes) and
+# refuses an app without .github/workflow-exceptions.txt. The app is born with it: only the renames this script
+# made in the workflows, in the order the comparator applies them to the template (com.localapp.app before
+# localapp). A name the comparator does not take in a subst ([A-Za-z0-9 ._-]) gets no line: the workflows then
+# differ from the template there, and `check-workflows.py --write` turns that into blocks that need a reason.
 $excFile = Join-Path $Root '.github\workflow-exceptions.txt'
-$excText = @(
+$excLines = @(
   '# Differences from the local-app-template workflows (ci.yml, release.yml) that this app keeps on purpose.',
   '# Checked by check-workflows.py (dev-notes, Styx-Studios-Crates/scripts): any other difference is an error.',
   '# Change a workflow -> run `check-workflows.py --write <app>` and give every new block its reason.',
@@ -186,18 +188,23 @@ $excText = @(
   '',
   "subst com.localapp.app => com.$Id.app",
   "subst localapp => $Id",
-  "subst LOCALAPP => $IdUpper",
-  "subst Local App => $Name_"
-) -join "`n"
-if (Test-Path $excFile) { throw "nascer-app: $excFile ja existe (o molde nao tem esse arquivo)." }
-if ($Name_ -notmatch '^[A-Za-z0-9 ._-]+$') {
-  Write-Output "  AVISO: o nome '$Name_' tem caractere que o check-workflows.py nao aceita num subst ([A-Za-z0-9 ._-]): ajuste a linha 'subst Local App' a mao"
+  "subst LOCALAPP => $IdUpper"
+)
+$nameOk = $Name_ -cmatch '^[A-Za-z0-9 ._-]+$'
+if ($nameOk) { $excLines += "subst Local App => $Name_" }
+$excText = $excLines -join "`n"
+if (Test-Path $excFile) { throw "nascer-app: $excFile already exists (the template has no such file)." }
+if (-not $nameOk) {
+  Write-Output ("  WARNING: the name '$Name_' has a character check-workflows.py does not take in a subst " +
+    "([A-Za-z0-9 ._-]), so .github/workflow-exceptions.txt has no 'subst Local App' line. Before the first release: " +
+    "python -I <dev-notes>/Styx-Studios-Crates/scripts/check-workflows.py --write <this app>, then give each new " +
+    "'@@' block its reason (the name in the workflows).")
 }
 if (-not $DryRun) {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $excFile) | Out-Null
   [System.IO.File]::WriteAllText($excFile, $excText + "`n", (New-Object System.Text.UTF8Encoding($false)))
 }
-Write-Output '  .github/workflow-exceptions.txt: criado com as trocas de nome (subst) dos workflows'
+Write-Output '  .github/workflow-exceptions.txt: created with the workflow renames (subst)'
 
 # ---- 3. modo executavel -------------------------------------------------------------------------
 $executables = @('packaging/arch/PKGBUILD', 'packaging/env.sh', 'packaging/fonts.sh', 'packaging/icons.sh',
