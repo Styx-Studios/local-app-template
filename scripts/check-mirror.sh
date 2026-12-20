@@ -97,7 +97,12 @@ done
 # The apps' own craft-libs crates (inherited from the upstream, never in the local-libs). A port that brings a
 # new one adds it here, in the template.
 own_crates="atomic docpath fonts-build jpeg keymap media menu pdf print quit settings ui vectorcraft-format"
-src_words=" $(echo $src_crates) "
+# Exact membership: a folder named "a11y newname" is not the crate a11y (a pattern like *" $x "* would say it is).
+in_list() { # in_list <name> <word...>
+  local x=$1 w; shift
+  for w in "$@"; do [ "$w" = "$x" ] && return 0; done
+  return 1
+}
 # A loose file there is no crate either: nothing would check it (the template keeps none; .gitkeep is fine).
 # (read line by line: a name with spaces is one file; -z keeps names with quotes or non-ASCII as they are)
 while IFS= read -r -d '' entry; do
@@ -108,8 +113,10 @@ while IFS= read -r -d '' entry; do
   fail=1
 done < <(git ls-tree -z "$tree:libs/craft-libs/crates" 2>/dev/null)
 while IFS= read -r -d '' crate; do
-  case $src_words in *" $crate "*) continue ;; esac
-  case " $own_crates " in *" $crate "*) echo "own: libs/craft-libs/crates/$crate (the app's, not mirrored)"; continue ;; esac
+  # shellcheck disable=SC2086 # the lists are words
+  in_list "$crate" $src_crates && continue
+  # shellcheck disable=SC2086
+  in_list "$crate" $own_crates && { echo "own: libs/craft-libs/crates/$crate (the app's, not mirrored)"; continue; }
   if [ -n "$(git --git-dir="$work/src.git" log -1 --format=%h refs/check/src -- "crates/$crate")" ]; then
     stale "libs/craft-libs/crates/$crate: the local-libs no longer has crates/$crate (removed or renamed there); delete the copy or follow the rename"
   else
