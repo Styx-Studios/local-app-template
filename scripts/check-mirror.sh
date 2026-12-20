@@ -99,11 +99,15 @@ done
 own_crates="atomic docpath fonts-build jpeg keymap media menu pdf print quit settings ui vectorcraft-format"
 src_words=" $(echo $src_crates) "
 # A loose file there is no crate either: nothing would check it (the template keeps none; .gitkeep is fine).
-for f in $(git ls-tree "$tree:libs/craft-libs/crates" 2>/dev/null | awk -F'\t' '{ split($1, m, " ") } m[2] != "tree" && $2 != ".gitkeep" { print $2 }'); do
+# (read line by line: a name with spaces is one file; -z keeps names with quotes or non-ASCII as they are)
+while IFS= read -r -d '' entry; do
+  f=${entry#*$'\t'}
+  case ${entry%%$'\t'*} in *" tree "*) continue ;; esac
+  [ "$f" = .gitkeep ] && continue
   echo "::error::libs/craft-libs/crates/$f is a loose file, not a crate folder: move it into a crate or delete it"
   fail=1
-done
-for crate in $(git ls-tree -d --name-only "$tree:libs/craft-libs/crates" 2>/dev/null); do
+done < <(git ls-tree -z "$tree:libs/craft-libs/crates" 2>/dev/null)
+while IFS= read -r -d '' crate; do
   case $src_words in *" $crate "*) continue ;; esac
   case " $own_crates " in *" $crate "*) echo "own: libs/craft-libs/crates/$crate (the app's, not mirrored)"; continue ;; esac
   if [ -n "$(git --git-dir="$work/src.git" log -1 --format=%h refs/check/src -- "crates/$crate")" ]; then
@@ -112,7 +116,7 @@ for crate in $(git ls-tree -d --name-only "$tree:libs/craft-libs/crates" 2>/dev/
     echo "::error::libs/craft-libs/crates/$crate is neither a crate of the local-libs nor one of own_crates (scripts/check-mirror.sh): renamed in the app? Use the source's name, or list it in own_crates in the template"
     fail=1
   fi
-done
+done < <(git ls-tree -z -d --name-only "$tree:libs/craft-libs/crates" 2>/dev/null)
 for asset in $(git --git-dir="$work/src.git" ls-tree --name-only refs/check/src assets/ 2>/dev/null | sed 's#^assets/##'); do
   check "assets/$asset" "assets/$asset" "-Asset $asset"
 done
