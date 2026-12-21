@@ -167,7 +167,26 @@ if (Test-Path $ciYml) {
   if ($newCi -match 'template only|xtask libs') { throw 'nascer-app: nao consegui tirar o trecho template only do .github/workflows/ci.yml; tire a mao.' }
   if ($newCi -ne $ci) {
     if (-not $DryRun) { [System.IO.File]::WriteAllText($ciYml, $newCi, (New-Object System.Text.UTF8Encoding($false))) }
-    Write-Output '  ci.yml: trecho template only (testes do local-libs) removido'
+    Write-Output '  ci.yml: trecho template only (testes do local-libs, teste do release.yml) removido'
+  }
+}
+# O teste do shell do release.yml (guard e publish) so roda no CI do molde (o job do trecho acima): o app
+# nascido nao carrega o script nem as mencoes a ele, que o README.md e o AGENTS.md marcam com
+# `<!-- >>> template only -->` ... `<!-- <<< template only -->`.
+$wfTest = Join-Path $Root 'scripts\release-workflow-test.sh'
+if (Test-Path $wfTest) {
+  if (-not $DryRun) { Remove-Item $wfTest }
+  Write-Output '  scripts/release-workflow-test.sh (so do CI do molde) removido'
+}
+foreach ($doc in @('README.md', 'AGENTS.md')) {
+  $docPath = Join-Path $Root $doc
+  if (-not (Test-Path $docPath)) { continue }
+  $text = [System.IO.File]::ReadAllText($docPath, [System.Text.Encoding]::UTF8)
+  $newText = [regex]::Replace($text, '(?ms)^<!-- >>> template only -->[ \t]*\r?\n.*?^<!-- <<< template only -->[ \t]*\r?\n', '')
+  if ($newText -match 'template only -->|release-workflow-test') { throw "nascer-app: nao consegui tirar o trecho template only do $doc; tire a mao." }
+  if ($newText -ne $text) {
+    if (-not $DryRun) { [System.IO.File]::WriteAllText($docPath, $newText, (New-Object System.Text.UTF8Encoding($false))) }
+    Write-Output "  ${doc}: trecho template only removido"
   }
 }
 
