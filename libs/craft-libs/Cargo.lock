@@ -854,6 +854,7 @@ dependencies = [
 name = "craft-mcp"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.3",
  "serde_json",
 ]
 
@@ -876,6 +877,7 @@ dependencies = [
  "egui",
  "futures-lite",
  "js-sys",
+ "log",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
