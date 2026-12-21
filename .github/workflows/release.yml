@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  # A tag builds only when it names the version in Cargo.toml, its commit is on main and its CI passed (the
-  # "ci rule" below). A manual run from a branch (packaging test, publishes nothing) skips the checks.
+  # A tag builds only when it names the version in Cargo.toml, its commit is on main and the CI of that
+  # push to main passed. A manual run from a branch (packaging test, publishes nothing) skips the checks.
   # Emergency: set the repository variable RELEASE_GUARD_SKIP to 1; the run says so in its log.
   guard:
     name: Release guard (tag = version, commit on main, CI green)
@@ -44,7 +44,7 @@ jobs:
           # none for a push that only touches what ci.yml ignores, on.push.paths-ignore) takes the run of its nearest
           # first-parent ancestor that has one, at most CI_INHERIT_MAX commits up, when every commit on the way only
           # touches paths that its own ci.yml ignores. Anything else is not green: a run that is red or still running,
-          # a commit with no parent, a ci.yml this reader does not understand, a pattern it cannot translate for sure.
+          # a commit with no parent, a ci.yml this reader does not understand.
           CI_INHERIT_MAX=5
           # ci_run <sha>: "status conclusion" of the newest CI run of the push of <sha> to main; "null null" = none.
           ci_run() {
@@ -58,11 +58,27 @@ jobs:
             y=$(git show "$1:.github/workflows/ci.yml" 2>/dev/null) || return 3
             LC_ALL=C awk '
               function bad() { rc = 13; exit }
-              function item(v) {
+              # One item: "x" (no backslash), 'x' ('' is a quote) or plain. A plain one that starts with a YAML
+              # indicator, holds ": " or a quote, or a bracket inside [ ], is not understood.
+              function item(v, fl) {
                 sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
-                if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
-                if (v == "" || v ~ /["\047]/) bad()
+                if (v ~ /^"/) { if (v !~ /^"[^"\\]*"$/) bad(); v = substr(v, 2, length(v) - 2) }
+                else if (v ~ /^\047/) { if (v !~ /^\047([^\047]|\047\047)*\047$/) bad(); v = substr(v, 2, length(v) - 2); gsub(/\047\047/, "\047", v) }
+                else if (v ~ /^[][{}&*!|>%@`,?:-]/ || v ~ /:([ \t]|$)/ || v ~ /["\047]/ || (fl && v ~ /[][{}]/)) bad()
+                if (v == "") bad()
                 out[++n] = v
+              }
+              # The list on one line, "[a, "b, c"]": commas outside quotes split it; one trailing comma is allowed.
+              function flow(v,   i, c, q, cur, len) {
+                len = length(v); q = ""; cur = ""
+                for (i = 1; i <= len + 1; i++) {
+                  c = (i <= len) ? substr(v, i, 1) : ","
+                  if (q != "") { if (c == q) q = ""; cur = cur c; continue }
+                  if ((c == "\"" || c == "\047") && cur ~ /^[ \t]*$/) { q = c; cur = cur c; continue }
+                  if (c == ",") { if (cur ~ /^[ \t]*$/ && i > len && n > 0) break; item(cur, 1); cur = ""; continue }
+                  cur = cur c
+                }
+                if (q != "") bad()
               }
               NR == 1 { sub(/^\357\273\277/, "") }
               { sub(/\r$/, ""); t = $0; sub(/(^|[ \t]+)#.*$/, "", t); sub(/[ \t]+$/, "", t) }
@@ -87,14 +103,13 @@ jobs:
                   v = substr(s, 14); sub(/^[ \t]+/, "", v)
                   if (v == "") { st = 3; next }
                   if (v !~ /^\[.*\]$/) bad()
-                  k = split(substr(v, 2, length(v) - 2), part, ",")
-                  for (i = 1; i <= k; i++) item(part[i])
+                  flow(substr(v, 2, length(v) - 2))
                   rc = 10; exit
                 }
                 next
               }
               st == 3 {
-                if (s ~ /^- / && ind >= ki) { item(substr(s, 3)); next }
+                if (s ~ /^-([ \t]|$)/ && ind >= ki && (li == "" || ind == li)) { li = ind; item(substr(s, 2), 0); next }
                 if (n == 0 || ind > ki) bad()
                 rc = 10; exit
               }
@@ -109,7 +124,7 @@ jobs:
           # ci_glob_re <pattern>: the pattern as an extended regex, in GitHub's meaning (* = anything but /, ** = anything,
           # **/ also no directory at all, ? and + repeat the character before, [...] one of letters, digits and the
           # ranges a-z, A-Z, 0-9). Status 1 for anything else (\, {}, (), |, ^, $, other brackets, ? or + with no
-          # plain character before, non-ASCII, a leading / or ./, a trailing /): that list is not understood.
+          # plain character before, non-ASCII, a leading / or ./, a trailing /): a pattern not translated for sure.
           ci_glob_re() {
             local q=$1 class='\[([a-z]-[a-z]|[A-Z]-[A-Z]|[0-9]-[0-9]|[A-Za-z0-9])+\]' odd='[][\\{}()|^$]' lone='(^|[*/?+])[?+]'
             [ -n "$q" ] || return 1
@@ -119,9 +134,10 @@ jobs:
             sed -E 's/\./\\./g; :a; s#(^|/|\x02)\*\*/#\1\x02#; ta; s#\*\*#\x01#g; s#\*#[^/]*#g; s#\x02#(.*/)?#g; s#\x01#.*#g' <<<"$1"
           }
           # ci_only_ignored <parent> <commit>: every path <commit> changes against <parent> is ignored by the ci.yml of
-          # <commit> (the last pattern that matches decides; "!" in front negates). An empty diff counts as ignored.
+          # <commit> (the last pattern that matches decides; "!" in front negates). An empty diff counts as ignored. A
+          # pattern not translated for sure only counts where it keeps the CI: negated, it matches every path; plain, none.
           ci_only_ignored() {
-            local files pats p f re hit neg i
+            local files pats p f re hit neg i m
             local -a res=() negs=()
             files=$(git -c core.quotepath=false diff --no-renames --name-only "$1" "$2") || return 1
             [ -n "$files" ] || return 0
@@ -129,13 +145,22 @@ jobs:
             while IFS= read -r p; do
               neg=0
               if [[ $p == '!'* ]]; then neg=1; p=${p#!}; fi
-              re=$(ci_glob_re "$p") || return 1
-              res+=("^($re)\$"); negs+=("$neg")
+              re=$(ci_glob_re "$p") || re='?'
+              res+=("$re"); negs+=("$neg")
             done <<<"$pats"
             while IFS= read -r f; do
               hit=0
               for i in "${!res[@]}"; do
-                if [[ $f =~ ${res[i]} ]]; then hit=$((1 - negs[i])); elif [ $? = 2 ]; then return 1; fi
+                m=2
+                if [ "${res[i]}" != '?' ]; then
+                  re="^(${res[i]})\$"
+                  if [[ $f =~ $re ]]; then m=0; else m=$?; fi
+                fi
+                if [ $m = 2 ]; then
+                  [ "${negs[i]}" = 1 ] || continue
+                  m=0
+                fi
+                [ $m != 0 ] || hit=$((1 - negs[i]))
               done
               [ "$hit" = 1 ] || return 1
             done <<<"$files"
