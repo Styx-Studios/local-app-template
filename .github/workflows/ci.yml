@@ -171,3 +171,18 @@ jobs:
           # Repository variable; 0 turns an old mirror back into a warning (see scripts/check-mirror.sh).
           MIRROR_STRICT: ${{ vars.MIRROR_STRICT }}
         run: bash scripts/check-mirror.sh
+
+  # >>> template only
+  # The shell of the release workflow's guard and publish steps, run against a fake gh (scripts/release-workflow-test.sh).
+  # The apps carry the same steps and do not run it again (check-workflows.py leaves this block out of the comparison).
+  release-workflow:
+    name: Release workflow shell (guard, publish)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Guard and publish steps against a fake gh
+        run: bash scripts/release-workflow-test.sh
+  # <<< template only

@@ -75,8 +75,9 @@ changing anything:** the rules below are the summary, not the whole.
   `ATTRIBUTION.md`
 - `i18n/locales/` — TSV catalogs `context⇥English source⇥translation`, embedded by `build.rs`
 - `packaging/` — Windows (WiX/MSI), Linux (AppImage/deb/rpm/tar), Arch (PKGBUILD)
-- `scripts/` — `nascer-app.ps1` (renames the template for a new app) and `check-mirror.sh` (the mirrored
-  crates, assets and vendored code against their source; CI and `xtask ci`)
+- `scripts/` — `nascer-app.ps1` (renames the template for a new app), `check-mirror.sh` (the mirrored
+  crates, assets and vendored code against their source; CI and `xtask ci`) and `release-workflow-test.sh` (the
+  shell of the release guard and publish steps against a fake `gh`; the template's CI)
 - `xtask/` — `ci`, `fmt`, `assets`, `layers`, `libs`, `version`, `ico`
 
 ## Build
