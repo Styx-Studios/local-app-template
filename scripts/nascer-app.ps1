@@ -182,7 +182,17 @@ foreach ($doc in @('README.md', 'AGENTS.md')) {
   $docPath = Join-Path $Root $doc
   if (-not (Test-Path $docPath)) { continue }
   $text = [System.IO.File]::ReadAllText($docPath, [System.Text.Encoding]::UTF8)
-  $newText = [regex]::Replace($text, '(?ms)^<!-- >>> template only -->[ \t]*\r?\n.*?^<!-- <<< template only -->[ \t]*\r?\n', '')
+  # Os marcadores, na ordem: abre, fecha, abre, fecha... Um abre sem fecho antes do abre seguinte faria a troca
+  # comer o texto entre os dois blocos.
+  $marks = [regex]::Matches($text, '(?m)^<!-- (>>>|<<<) template only -->[ \t]*\r?$') | ForEach-Object { $_.Groups[1].Value }
+  $expect = '>>>'
+  foreach ($m in $marks) {
+    if ($m -ne $expect) { throw "nascer-app: marcadores template only fora de ordem em $doc (abre sem fecho ou fecho sem abre); conserte a mao." }
+    $expect = if ($m -eq '>>>') { '<<<' } else { '>>>' }
+  }
+  if ($expect -ne '>>>') { throw "nascer-app: marcador template only sem fecho em $doc; conserte a mao." }
+  # Junto sai uma linha em branco antes do bloco, para nao sobrarem duas seguidas.
+  $newText = [regex]::Replace($text, '(?ms)(^[ \t]*\r?\n)?^<!-- >>> template only -->[ \t]*\r?\n.*?^<!-- <<< template only -->[ \t]*\r?\n', '')
   if ($newText -match 'template only -->|release-workflow-test') { throw "nascer-app: nao consegui tirar o trecho template only do $doc; tire a mao." }
   if ($newText -ne $text) {
     if (-not $DryRun) { [System.IO.File]::WriteAllText($docPath, $newText, (New-Object System.Text.UTF8Encoding($false))) }

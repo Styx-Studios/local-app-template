@@ -150,6 +150,13 @@ g_parent_other_event() {
   commit android/app/x.kt; guard; expect_rc 1; expect_out "has no parent"
 }
 g_gh_fails() { new_repo "$IGNORE_ONE_LINE"; echo fail >"$fake/runs"; guard; expect_rc 1; expect_out "gh failed"; }
+g_verdict_gh_status() {
+  # ci_verdict signals a gh failure with 75 (release.sh retries only on it; bash uses 2 for a syntax error).
+  new_repo "$IGNORE_ONE_LINE"; echo fail >"$fake/runs"
+  out=$(cd "$repo" && sed -n '/^# >>> ci rule$/,/^# <<< ci rule$/p' "$guard_sh" >"$sb/rule.sh" && . "$sb/rule.sh" \
+    && PATH="$base/bin:$PATH" FAKE="$fake" GITHUB_REPOSITORY=org/app ci_verdict "$(git rev-parse HEAD)" 2>&1)
+  rc=$?; expect_rc 75
+}
 g_tag_moved() {
   new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; echo 0123456789abcdef0123456789abcdef01234567 >"$fake/tagsha.set"
   guard; expect_rc 1; expect_out "now points to 0123456789abcdef"
@@ -311,7 +318,7 @@ p_jq_program() {
 }
 p_empty_output() { EMPTY_OUTPUT=1 publish ""; expect_rc 1; expect_out "missing or empty"; no_writes; }
 
-for c in own_run_green own_run_other_event parent_other_event gh_fails tag_moved tag_unreadable ciyml_changed \
+for c in own_run_green own_run_other_event parent_other_event gh_fails verdict_gh_status tag_moved tag_unreadable ciyml_changed \
   empty_commit reader_single_quotes reader_bom_crlf reader_hash_in_quotes own_run_red own_run_running inherits_green inherits_list_form parent_red middle_commit_code \
   code_no_run cap cap_edge no_parent no_paths_ignore negated uncertain_plain uncertain_negated unread_form ignore_only_in_pr \
   merge_commit tag_not_version not_on_main branch_run; do
