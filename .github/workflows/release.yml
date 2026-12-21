@@ -186,11 +186,12 @@ jobs:
             done <<<"$files"
           }
           # ci_verdict <sha>: prints why and, when the rule passes for <sha>, ends with the line "ci-rule: ok <sha>"
-          # (release.sh accepts only that line). Status 0 = passes, 1 = does not, 2 = gh could not be read.
+          # (release.sh accepts only that line). Status 0 = passes, 1 = does not, 75 = gh could not be read (a code bash
+          # itself never uses: 2 is also a syntax error, 127 a missing command; release.sh retries only on 75).
           ci_verdict() {
             local c=$1 p s i
             for ((i = 0; ; i++)); do
-              s=$(ci_run "$c") || { echo "cannot read the CI runs of $c (gh failed)"; return 2; }
+              s=$(ci_run "$c") || { echo "cannot read the CI runs of $c (gh failed)"; return 75; }
               if [ "$s" != "null null" ]; then
                 if [ "$s" != "completed success" ]; then echo "the CI of the push of $c to main is '$s', not completed success"; return 1; fi
                 if [ "$c" = "$1" ]; then echo "the CI of the push of $c to main passed"; else echo "$1 has no CI run and only touches what ci.yml ignores since $c, whose CI passed"; fi
