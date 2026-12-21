@@ -18,7 +18,7 @@ consumer — see `docs/planos/plano-bibliotecas.md` (F10).
 | i18n by TSV catalog (`craft-i18n`), 3 sample translations (pt-br, es, ja), language picker | `i18n/locales/`, `apps/localapp/src/i18n.rs`, `build.rs` |
 | Asynchronous native file picker (rfd 0.17 + pollster, without blocking the frame) | `apps/localapp/src/pickers.rs` |
 | Embedded craft-fonts (CJK/Arabic/Hebrew/Devanagari) | `assets/craft-fonts/`, `apps/localapp/src/fonts.rs`, `build.rs` |
-| CI: `check` jobs on Ubuntu and Windows (fmt, clippy `-D warnings`, build `--locked`, tests, gates), `arch` (`makepkg --printsrcinfo`), `deny` (cargo-deny), `mirror` (the local-libs mirrors), `git-sources` (guard: no `git+` source) and, in the template only, `release-workflow` (the release guard and publish steps against a fake `gh`) | `.github/workflows/ci.yml` |
+| CI: `check` jobs on Ubuntu and Windows (fmt, clippy `-D warnings`, build `--locked`, tests, gates), `arch` (`makepkg --printsrcinfo`), `deny` (cargo-deny), `mirror` (the local-libs mirrors) and `git-sources` (guard: no `git+` source) | `.github/workflows/ci.yml` |
 | Release by a `v*` tag: WiX v5 MSI (Start menu **and** desktop shortcut), portable zip, AppImage/deb/rpm/tar, an Arch package with a stamped `pkgver` and `SHA256SUMS.txt` of every asset; a guard first (tag = version, commit on `main`, CI green), and a publish that never replaces a published file | `.github/workflows/release.yml`, `packaging/` |
 | xtask: `ci`, `fmt`, `assets`, `layers`, `libs`, `version`, `ico` | `xtask/` |
 | Vendored forks (egui 079906a, winit 3fd7ae6, craft-libs, rustls-rustcrypto) | `libs/` |
@@ -27,6 +27,12 @@ consumer — see `docs/planos/plano-bibliotecas.md` (F10).
 
 The template is also where the `local-libs` crates are tested: `cargo xtask libs` (part of
 `cargo xtask ci`) runs their own tests. `scripts/nascer-app.ps1` removes that step from a born app.
+
+<!-- >>> template only -->
+The template also tests the shell of the release workflow's guard and publish steps against a fake `gh`:
+`scripts/release-workflow-test.sh`, run by the `release-workflow` CI job. A born app does not carry either
+(`scripts/nascer-app.ps1` removes them, and this paragraph).
+<!-- <<< template only -->
 
 ## How to give birth to an app (checklist)
 
@@ -77,8 +83,7 @@ assets/            app-icon/ (placeholder), craft-fonts/ (vendored), ATTRIBUTION
 i18n/locales/      translation catalogs (context ⇥ English source ⇥ translation)
 libs/              vendored forks: craft-libs, egui, winit, rustls-rustcrypto
 packaging/         env.sh, fonts.sh, icons.sh, linux/, arch/, windows/
-scripts/           nascer-app.ps1 (renames the template), check-mirror.sh (the local-libs mirrors),
-                   release-workflow-test.sh (release guard and publish steps, fake gh)
+scripts/           nascer-app.ps1 (renames the template), check-mirror.sh (the local-libs mirrors)
 xtask/             ci, fmt, assets, layers, libs, version, ico
 ```
 

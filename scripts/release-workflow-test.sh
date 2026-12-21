@@ -38,18 +38,31 @@ step_run "Publish the release (a published file is never replaced)" >"$publish_s
 mkdir -p "$base/bin"
 cat >"$base/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-# Fake gh. $FAKE/runs: "sha status conclusion" lines; $FAKE/releases: what the releases query prints (or the word
-# "fail"); every call goes to $FAKE/calls.
+# Fake gh; every call goes to $FAKE/calls.
+#   run list: $FAKE/runs, "sha|status|conclusion|event|branch" lines, newest first; -c, -e and -b filter them (a run
+#     of another event or branch never answers). The word "fail" in the file makes the call fail.
+#   api .../commits/refs/tags/<tag>: $FAKE/tagsha (the commit the tag points to), or "fail".
+#   api --paginate .../releases: $FAKE/releases (what the jq program prints), or "fail". The --jq program must read
+#     the tag from env.tag (never spliced into the program); with jq on the PATH and $FAKE/releases.json, the
+#     program itself runs on that JSON.
 echo "$*" >>"$FAKE/calls"
+a=("$@"); c=""; e=""; b=""; jq=""
+for ((i = 0; i < $#; i++)); do
+  case ${a[i]} in -c) c=${a[i + 1]} ;; -e) e=${a[i + 1]} ;; -b) b=${a[i + 1]} ;; --jq) jq=${a[i + 1]} ;; esac
+done
 case "$1 $2" in
   "run list")
-    c=""; a=("$@")
-    for ((i = 0; i < $#; i++)); do [ "${a[i]}" != -c ] || c=${a[i + 1]}; done
-    l=$(awk -v c="$c" '$1 == c { print $2 " " $3; exit }' "$FAKE/runs" 2>/dev/null)
+    [ "$(cat "$FAKE/runs" 2>/dev/null)" != fail ] || exit 1
+    l=$(awk -F'|' -v c="$c" -v e="$e" -v b="$b" '$1 == c && (e == "" || $4 == e) && (b == "" || $5 == b) { print $2 " " $3; exit }' "$FAKE/runs" 2>/dev/null)
     echo "${l:-null null}" ;;
   "api --paginate")
+    if [[ $jq != *env.tag* || $jq == *"$tag"* ]]; then echo "fake gh: the jq program does not read env.tag: $jq" >&2; exit 1; fi
     [ "$(cat "$FAKE/releases" 2>/dev/null)" != fail ] || exit 1
-    cat "$FAKE/releases" 2>/dev/null ;;
+    if command -v jq >/dev/null && [ -f "$FAKE/releases.json" ]; then jq -r "$jq" "$FAKE/releases.json"; else cat "$FAKE/releases" 2>/dev/null; fi ;;
+  "api repos/"*)
+    [[ $2 == */commits/refs/tags/* ]] || { echo "fake gh: unexpected api call: $*" >&2; exit 1; }
+    t=$(cat "$FAKE/tagsha" 2>/dev/null); [ -n "$t" ] && [ "$t" != fail ] || exit 1
+    echo "$t" ;;
   "release create" | "release upload" | "release edit") ;;
   *) echo "fake gh: unexpected call: $*" >&2; exit 1 ;;
 esac
@@ -110,21 +123,65 @@ commit() { # commit <path>...: one commit changing each path; prints nothing, se
   git -C "$repo" add -A && git -C "$repo" commit -qm "change $*"
   head=$(git -C "$repo" rev-parse HEAD)
 }
-run_for() { echo "$(git -C "$repo" rev-parse "$1") $2" >>"$fake/runs"; }
-guard() { # guard [tag]: the guard step on HEAD
+run_for() { # run_for <rev> "<status> <conclusion>" [event] [branch]
+  local st=${2% *}
+  echo "$(git -C "$repo" rev-parse "$1")|$st|${2#"$st" }|${3:-push}|${4:-main}" >>"$fake/runs"
+}
+guard() { # guard [tag]: the guard step on HEAD (the tag points to HEAD, or to what $fake/tagsha.set says)
   git -C "$repo" push -q origin HEAD:main && git -C "$repo" fetch -q origin
+  if [ -f "$fake/tagsha.set" ]; then cp "$fake/tagsha.set" "$fake/tagsha"; else git -C "$repo" rev-parse HEAD >"$fake/tagsha"; fi
   out=$(cd "$repo" && env PATH="$base/bin:$PATH" FAKE="$fake" GITHUB_REF_TYPE=tag GITHUB_REF_NAME="${1:-v0.2.0}" \
     GITHUB_REF=refs/tags/${1:-v0.2.0} GITHUB_SHA="$(git rev-parse HEAD)" GITHUB_REPOSITORY=org/app SKIP= GH_TOKEN=x \
     bash "$guard_sh" 2>&1)
   rc=$?
 }
 
-g_own_run_green() { new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; guard; expect_rc 0; expect_out "passed"; }
+g_own_run_green() {
+  new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; guard; expect_rc 0; expect_out "passed"
+  expect_out "ci-rule: ok $(git -C "$repo" rev-parse HEAD)"
+}
+g_own_run_other_event() {
+  # Only a workflow_dispatch run (or a run of another branch) for the commit: not the CI of its push to main.
+  new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success" workflow_dispatch; run_for HEAD "completed success" push claude/x
+  guard; expect_rc 1; expect_out "has no parent"
+}
+g_parent_other_event() {
+  new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success" workflow_dispatch; run_for HEAD "completed success" push claude/x
+  commit android/app/x.kt; guard; expect_rc 1; expect_out "has no parent"
+}
+g_gh_fails() { new_repo "$IGNORE_ONE_LINE"; echo fail >"$fake/runs"; guard; expect_rc 1; expect_out "gh failed"; }
+g_tag_moved() {
+  new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; echo 0123456789abcdef0123456789abcdef01234567 >"$fake/tagsha.set"
+  guard; expect_rc 1; expect_out "now points to 0123456789abcdef"
+}
+g_tag_unreadable() { new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; echo fail >"$fake/tagsha.set"; guard; expect_rc 1; expect_out "cannot read which commit"; }
+g_ciyml_changed() {
+  # The commit changes ci.yml itself (here, to ignore everything) along with code: it never counts as ignored.
+  new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"
+  printf 'on:\n  push:\n    paths-ignore: ["**"]\n' >"$repo/.github/workflows/ci.yml"; commit src/b.rs
+  guard; expect_rc 1; expect_out "does not ignore"
+}
+g_empty_commit() {
+  new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; git -C "$repo" commit -q --allow-empty -m empty
+  guard; expect_rc 0; expect_out "whose CI passed"
+}
+g_reader_single_quotes() {
+  new_repo $'on:\n  push:\n    paths-ignore: [\'android/**\', \'it\'\'s/**\']\n'; run_for HEAD "completed success"
+  commit android/app/x.kt "it's/a"; guard; expect_rc 0
+}
+g_reader_bom_crlf() {
+  new_repo $'\xef\xbb\xbfon:\r\n  push:\r\n    paths-ignore:\r\n      - "android/**" # the app\r\n'; run_for HEAD "completed success"
+  commit android/app/x.kt; guard; expect_rc 0
+}
+g_reader_hash_in_quotes() {
+  new_repo $'on:\n  push:\n    paths-ignore: ["a #b/**", "android/**"] # c\n'; run_for HEAD "completed success"
+  commit "a #b/x" android/app/x.kt; guard; expect_rc 0
+}
 g_own_run_red() { new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed failure"; guard; expect_rc 1; expect_out "'completed failure'"; }
 g_own_run_running() { new_repo "$IGNORE_ONE_LINE"; run_for HEAD "in_progress "; guard; expect_rc 1; expect_out "not completed success"; }
 g_inherits_green() {
   new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"; commit android/app/x.kt
-  guard; expect_rc 0; expect_out "only touches what ci.yml ignores since"
+  guard; expect_rc 0; expect_out "only touches what ci.yml ignores since"; expect_out "ci-rule: ok $head"
 }
 g_inherits_list_form() {
   new_repo "$IGNORE_LIST"; run_for HEAD "completed success"; commit android/app/x.kt .github/workflows/android-ci.yml
@@ -190,6 +247,7 @@ g_tag_not_version() { new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed succe
 g_not_on_main() {
   new_repo "$IGNORE_ONE_LINE"; run_for HEAD "completed success"
   git -C "$repo" push -q origin HEAD:main && commit b.rs && run_for HEAD "completed success"
+  git -C "$repo" rev-parse HEAD >"$fake/tagsha"
   out=$(cd "$repo" && git fetch -q origin && env PATH="$base/bin:$PATH" FAKE="$fake" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v0.2.0 \
     GITHUB_REF=refs/tags/v0.2.0 GITHUB_SHA="$(git rev-parse HEAD)" GITHUB_REPOSITORY=org/app SKIP= bash "$guard_sh" 2>&1)
   rc=$?; expect_rc 1; expect_out "is not on main"
@@ -200,6 +258,7 @@ g_branch_run() {
 }
 
 # --- publish -----------------------------------------------------------------------------------------------------
+BUILT=1111111111111111111111111111111111111111
 ALL="local-app.msi,local-app.zip,local-app.AppImage,local-app.pkg.tar.zst,SHA256SUMS.txt"
 publish() { # publish <what the releases query prints>
   mkdir -p "$sb/w/dist/windows" "$sb/w/dist/linux" "$sb/w/dist/arch"
@@ -208,7 +267,8 @@ publish() { # publish <what the releases query prints>
   done
   [ "${EMPTY_OUTPUT:-}" != 1 ] || : >"$sb/w/dist/linux/local-app.AppImage"
   printf '%s' "$1" >"$fake/releases"
-  out=$(cd "$sb/w" && env PATH="$base/bin:$PATH" FAKE="$fake" GITHUB_REF_NAME=v0.2.0 GITHUB_REPOSITORY=org/app GH_TOKEN=x \
+  [ -f "$fake/tagsha" ] || echo "$BUILT" >"$fake/tagsha"
+  out=$(cd "$sb/w" && env PATH="$base/bin:$PATH" FAKE="$fake" GITHUB_REF_NAME=v0.2.0 GITHUB_SHA="$BUILT" GITHUB_REPOSITORY=org/app GH_TOKEN=x \
     bash "$publish_sh" 2>&1)
   rc=$?
 }
@@ -224,7 +284,7 @@ p_draft_empty() {
 }
 p_draft_partial() {
   publish "true local-app.msi,local-app.zip"$'\n'; expect_rc 0; expect_out "never published"
-  called "release upload v0.2.0 dist/windows/local-app.msi"; called "--clobber"; called "release edit v0.2.0 --draft=false"
+  called "release upload v0.2.0 dist/windows/local-app.msi"; called "--clobber"; called "release edit v0.2.0 --draft=false --verify-tag"
 }
 p_draft_stray() { publish "true local-app.msi,old.exe"$'\n'; expect_rc 1; expect_out "old.exe"; no_writes; }
 p_published_empty() {
@@ -238,15 +298,27 @@ p_published_partial() {
 p_published_complete() { publish "false $ALL"$'\n'; expect_rc 1; expect_out "already published with its files"; no_writes; }
 p_two_releases() { publish "true "$'\n'"false $ALL"$'\n'; expect_rc 1; expect_out "more than one release"; no_writes; }
 p_query_fails() { publish fail; expect_rc 1; no_writes; }
+p_tag_moved() { echo 2222222222222222222222222222222222222222 >"$fake/tagsha"; publish ""; expect_rc 1; expect_out "now points to 2222"; no_writes; }
+p_tag_unreadable() { echo fail >"$fake/tagsha"; publish ""; expect_rc 1; expect_out "cannot read which commit"; no_writes; }
+p_jq_program() {
+  # The real jq program on real-shaped JSON (only where jq exists, as on the runner): picks this tag's draft only.
+  if ! command -v jq >/dev/null; then
+    [ -z "${GITHUB_ACTIONS:-}" ] || fail "no jq on the runner"
+    out="skipped: no jq here (the runner has it)"; return
+  fi
+  printf '[{"tag_name":"v0.1.0","draft":false,"assets":[{"name":"old.msi"}]},{"tag_name":"v0.2.0","draft":true,"assets":[{"name":"local-app.msi"},{"name":"local-app.zip"}]},{"tag_name":"v0.2.00","draft":false,"assets":[]}]' >"$fake/releases.json"
+  publish "unused"; expect_rc 0; expect_out "never published"; called "--clobber"
+}
 p_empty_output() { EMPTY_OUTPUT=1 publish ""; expect_rc 1; expect_out "missing or empty"; no_writes; }
 
-for c in own_run_green own_run_red own_run_running inherits_green inherits_list_form parent_red middle_commit_code \
+for c in own_run_green own_run_other_event parent_other_event gh_fails tag_moved tag_unreadable ciyml_changed \
+  empty_commit reader_single_quotes reader_bom_crlf reader_hash_in_quotes own_run_red own_run_running inherits_green inherits_list_form parent_red middle_commit_code \
   code_no_run cap cap_edge no_parent no_paths_ignore negated uncertain_plain uncertain_negated unread_form ignore_only_in_pr \
   merge_commit tag_not_version not_on_main branch_run; do
   case_ "guard-${c//_/-}" "g_$c"
 done
 for c in no_release draft_empty draft_partial draft_stray published_empty published_partial published_complete \
-  two_releases query_fails empty_output; do
+  two_releases query_fails empty_output tag_moved tag_unreadable jq_program; do
   case_ "publish-${c//_/-}" "p_$c"
 done
 echo "--- $count cases, $fails failures"
