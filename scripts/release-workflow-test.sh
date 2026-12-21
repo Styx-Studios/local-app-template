@@ -160,9 +160,16 @@ g_negated() {
   new_repo $'on:\n  push:\n    paths-ignore: ["android/**", "!android/core/**"]\n'; run_for HEAD "completed success"
   commit android/core/lib.rs; guard; expect_rc 1; expect_out "does not ignore"
 }
-g_uncertain_pattern() {
+g_uncertain_plain() {
+  # A plain pattern the rule cannot translate for sure matches nothing (the CI is kept), the others still count.
   new_repo $'on:\n  push:\n    paths-ignore: ["android/**", "src/{a,b}/**"]\n'; run_for HEAD "completed success"
-  commit android/app/x.kt; guard; expect_rc 1; expect_out "does not read"
+  commit src/a/x.rs; guard; expect_rc 1; expect_out "does not ignore"
+  commit android/app/x.kt; run_for HEAD~ "completed success"; guard; expect_rc 0
+}
+g_uncertain_negated() {
+  # A negated one matches every path: nothing is ignored after it.
+  new_repo $'on:\n  push:\n    paths-ignore: ["android/**", "!android/{a,b}/**"]\n'; run_for HEAD "completed success"
+  commit android/app/x.kt; guard; expect_rc 1; expect_out "does not ignore"
 }
 g_unread_form() {
   new_repo $'on:\n  push: {paths-ignore: ["android/**"]}\n'; run_for HEAD "completed success"
@@ -234,7 +241,7 @@ p_query_fails() { publish fail; expect_rc 1; no_writes; }
 p_empty_output() { EMPTY_OUTPUT=1 publish ""; expect_rc 1; expect_out "missing or empty"; no_writes; }
 
 for c in own_run_green own_run_red own_run_running inherits_green inherits_list_form parent_red middle_commit_code \
-  code_no_run cap cap_edge no_parent no_paths_ignore negated uncertain_pattern unread_form ignore_only_in_pr \
+  code_no_run cap cap_edge no_parent no_paths_ignore negated uncertain_plain uncertain_negated unread_form ignore_only_in_pr \
   merge_commit tag_not_version not_on_main branch_run; do
   case_ "guard-${c//_/-}" "g_$c"
 done
