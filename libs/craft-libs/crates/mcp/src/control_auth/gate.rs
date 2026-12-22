@@ -34,6 +34,9 @@ pub struct Gate {
     pub(crate) handshakes: Arc<AtomicUsize>,
     pub(crate) draining: Arc<AtomicUsize>,
     pub(crate) limits: AuthLimits,
+    /// How long the accept loop lingers after closing its listener, before its thread ends (tests).
+    #[cfg(test)]
+    pub(crate) exit_delay: std::time::Duration,
     pub(crate) events: Events,
 }
 
@@ -71,13 +74,23 @@ impl Gate {
             handshakes: Arc::new(AtomicUsize::new(0)),
             draining: Arc::new(AtomicUsize::new(0)),
             limits: limits.normalized(),
+            #[cfg(test)]
+            exit_delay: std::time::Duration::ZERO,
             events: Events::default(),
         }
     }
 
+    /// Make the accept loop linger after closing its listener (tests).
+    #[cfg(test)]
+    pub(crate) fn with_exit_delay(mut self, delay: std::time::Duration) -> Self {
+        self.exit_delay = delay;
+        self
+    }
+
     /// Call `f` with every [`GateEvent`] (failed accepts, threads that could not start,
     /// connections let go or closed without the drain, how each handshake ended, the loop's stop).
-    /// `f` runs on the gate's threads, the accepting one included, and must not block; nor may it
+    /// `f` runs on the gate's threads, the accepting one included, and must not block nor panic (a
+    /// panic is caught and the gate goes on, unless the app aborts on panic); nor may it
     /// take a lock that the code which stops the loop ([`super::AcceptLoop::stop`], or dropping
     /// the [`super::AcceptLoop`]) holds meanwhile: the stop waits for the loop's thread, which
     /// would wait for the lock. Clones of the gate made before this call do not have it.
@@ -182,7 +195,7 @@ impl Drop for DrainPlace {
 pub(crate) struct Live(Arc<AtomicUsize>);
 
 impl Live {
-    fn take(count: &Arc<AtomicUsize>) -> Self {
+    pub(crate) fn take(count: &Arc<AtomicUsize>) -> Self {
         count.fetch_add(1, Ordering::AcqRel);
         Self(Arc::clone(count))
     }
