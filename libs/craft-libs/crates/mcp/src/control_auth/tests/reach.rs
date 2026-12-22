@@ -234,8 +234,10 @@ fn with_connect_nobody_listening_is_told_apart_from_a_refusal() {
     assert!(matches!(e, ConnectError::Refused) && !e.nobody_listening(), "{e:?}");
 }
 
-/// The probe's short timeout is for the first connection only: once the app answered, a later
-/// reconnection (an app that was busy for a moment) has the usual time.
+/// The happy path of `mcp` without `--connect`: this app's file for the default port, this app
+/// listening there. The file's token goes, never the variable's (a valid one with another token is
+/// set: had it been sent, the app would refuse it). Once the app answered, later reconnections
+/// have the usual time, not the probe's.
 #[test]
 fn without_connect_the_file_token_reaches_the_app_and_the_variable_stays_home() {
     let tmp = TempDir::new("reach-happy");
@@ -420,4 +422,33 @@ fn the_client_token_flags_are_strict() {
     assert!(matches!(given.source(&name()), TokenSource::Fixed(t) if t.as_str() == token));
     let shown = format!("{:?}", take(&["--control-token", token]).unwrap().0);
     assert!(!shown.contains(token), "{shown}");
+}
+
+/// N4: the port takes the token from this app's file and closes without answering. That may be
+/// this app under load, so it stays an error, but the error names the file and the ways out.
+#[test]
+fn without_connect_a_port_that_closes_after_the_token_names_the_file_and_the_way_out() {
+    let tmp = TempDir::new("reach-closes");
+    let (at, _lines) = silent_listener(Duration::ZERO);
+    file_for(&tmp, at.port(), &test_token());
+    let e = error(reach_app_in(&name(), None, flags(&[]), &at.to_string(), env(user(&tmp, vec![]))));
+    let shown = e.to_string();
+    let file = user_dir(&tmp).file_for_port(at.port());
+    assert!(matches!(e, ConnectError::Busy(_)), "{e:?}");
+    assert!(shown.contains(&file.display().to_string()) && shown.contains("--headless") && shown.contains("--connect"), "{shown}");
+}
+
+/// N5: an echo of part of the token, or of the token in other letters' case, is not shown either.
+#[test]
+fn an_excerpt_never_shows_a_part_of_the_token_in_any_case() {
+    use super::super::error::excerpt;
+    let token = test_token();
+    let sent = token.as_str();
+    for answer in
+        [format!("error: {}", &sent[..40]), format!("ERROR: {}", sent.to_uppercase()), format!("x{}y", &sent[20..28]), sent[56..].to_uppercase()]
+    {
+        let shown = excerpt(&answer, sent);
+        assert!(!shown.to_lowercase().contains(&sent[..8]) && shown.contains("not shown"), "{answer:?} became {shown:?}");
+    }
+    assert!(excerpt("unknown method `auth`", sent).contains("unknown method"));
 }
