@@ -17,12 +17,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::control_auth::{ClientAuth, ConnectError, Dial, TokenSource, authenticated_connection, loopback_candidates};
+use crate::control_auth::{ClientAuth, ConnectError, Dial, TokenSource, authenticated_connection, connect_failure, loopback_candidates};
 use crate::jsonrpc::read_line_capped;
 
 mod reach;
 
 #[cfg(test)]
+pub(crate) use reach::reach_app_probing;
+#[cfg(any(test, feature = "testing"))]
 pub(crate) use reach::reach_app_in;
 pub use reach::{PROBE_HANDSHAKE_TIMEOUT, Target, reach_app};
 
@@ -40,7 +42,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(800);
 /// How long a reply may take. The apps answer within 60 s (their own timeout); leave headroom.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(90);
 /// How long an app has to answer the token.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The address `--connect` names: `PORT` (loopback), `HOST:PORT`, or `localhost:PORT`. Anything
 /// that isn't a loopback host is refused: this channel is a local one.
@@ -137,6 +139,12 @@ impl Remote {
         self
     }
 
+    /// How long the app has to answer the token (`None`: a bridge without a token).
+    #[cfg(test)]
+    pub(crate) fn handshake_timeout(&self) -> Option<Duration> {
+        self.auth.as_ref().map(|auth| auth.handshake_timeout)
+    }
+
     pub fn addr(&self) -> &str {
         &self.addr
     }
@@ -163,7 +171,7 @@ impl Remote {
                 Err(e) => last = Some(e),
             }
         }
-        Err(last.map_or_else(|| ConnectError::Address(format!("cannot resolve {}", self.addr)), ConnectError::NotListening))
+        Err(last.map_or_else(|| ConnectError::Address(format!("cannot resolve {}", self.addr)), connect_failure))
     }
 
     fn prepare_connection(&mut self) -> Result<(), ConnectError> {
