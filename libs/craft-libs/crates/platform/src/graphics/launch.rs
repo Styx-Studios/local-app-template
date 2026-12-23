@@ -1,0 +1,260 @@
+//! Opening the window: the backends, eframe, and a second start on the other backend when the first
+//! finds no graphics to draw with.
+
+use super::{
+    Basis, Choice, Platform, configure_for, env, fallback_backends,
+    notice::{self, FailureText},
+    probe::find_dx12,
+    record::{self, Record},
+    set_backends,
+};
+use eframe::{
+    AppCreator, Error, NativeOptions,
+    egui::ViewportBuilder,
+    egui_wgpu::WgpuSetup,
+    wgpu::{Backends, Dx12Compiler, Instance},
+};
+use std::{cell::RefCell, io::IsTerminal, path::PathBuf, rc::Rc};
+
+/// Opens the app's window, in the place of [`configure`](super::configure) and `eframe::run_native`:
+///
+/// ```no_run
+/// # fn app(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>) -> eframe::Result {
+/// craft_platform::graphics::Launch::new("Local App").run(options, creator)
+/// # }
+/// ```
+///
+/// A start that fails with a graphics error before the app exists is tried once more with
+/// [`fallback_backends`]. When that fails too, the person is told: a message box on Windows, stderr
+/// elsewhere and wherever a box would be wrong ([`Launch::automated`]). The error is returned in
+/// every case, for the exit code; any other error comes back as `run_native` returns it, unsaid.
+#[derive(Clone, Debug)]
+#[must_use = "`run` opens the window"]
+pub struct Launch {
+    app_name: String,
+    automated: bool,
+    text: FailureText,
+    record: Option<PathBuf>,
+}
+
+impl Launch {
+    /// `app_name` is `eframe::run_native`'s: eframe keeps the app's state under it.
+    pub fn new(app_name: impl Into<String>) -> Self {
+        Self { app_name: app_name.into(), automated: false, text: FailureText::default(), record: None }
+    }
+
+    /// Whether a program opened the app and drives it (a control channel): it reads stderr and the
+    /// exit code, and nobody is there to close a message box. A terminal under stderr has the same
+    /// effect, and `run` sees it by itself.
+    pub fn automated(mut self, automated: bool) -> Self {
+        self.automated = automated;
+        self
+    }
+
+    /// Keeps a record of this start in `path`, a small text file written over at each opening (its
+    /// folder is made if missing): the adapters DirectX 12 lists, the backends chosen, each start
+    /// and its error, and the adapter that draws. For the app's settings folder: it is what a person
+    /// attaches to a report, and the message box says where it is. Of the computer it has the system,
+    /// the names and drivers of the graphics cards and the graphics errors, and nothing of the
+    /// person's: an error of the app itself leaves only its kind. Without a path nothing is written,
+    /// and a file that can't be written changes nothing else.
+    pub fn record_in(mut self, path: impl Into<Option<PathBuf>>) -> Self {
+        self.record = path.into();
+        self
+    }
+
+    /// The message in the app's language, in the place of the English one.
+    pub fn failure_text(mut self, text: FailureText) -> Self {
+        self.text = text;
+        self
+    }
+
+    /// Configures `options` as [`configure`](super::configure) does, opens the window and returns
+    /// when it closes, as `eframe::run_native` does. `creator` runs at most once, whatever the number of starts.
+    ///
+    /// The second start needs eframe to come back from the first: leave `run_and_return` on, its
+    /// default (without it, eframe itself ends the process when a start fails).
+    pub fn run(self, options: NativeOptions, creator: AppCreator<'_>) -> eframe::Result {
+        let automated = self.automated;
+        self.run_with(options, creator, configure_recorded, eframe::run_native, |title, body| {
+            let place = notice::place(cfg!(windows), std::io::stderr().is_terminal(), automated);
+            notice::tell(place, title, body, notice::message_box, &mut std::io::stderr());
+        })
+    }
+
+    /// [`Self::run`] with the configuration, eframe and the telling (title and body) passed in.
+    pub(super) fn run_with<'app>(
+        self,
+        options: NativeOptions,
+        creator: AppCreator<'app>,
+        configure: impl FnOnce(&mut NativeOptions, &Record) -> Option<Choice>,
+        open: impl FnMut(&str, NativeOptions, AppCreator<'app>) -> eframe::Result,
+        tell: impl FnOnce(&str, &str),
+    ) -> eframe::Result {
+        // What the person knows the app by: `app_name` may be an id.
+        let title = options.viewport.title.clone().unwrap_or_else(|| self.app_name.clone());
+        let record = Rc::new(Record::start(self.record, &self.app_name));
+        let (result, failure) = start(&self.app_name, options, creator, |options| configure(options, &record), open, &record);
+        if let Some(failure) = failure {
+            tell(&notice::filled(&self.text.title, &title), &notice::body(&self.text, &title, &failure, record.path()));
+        }
+        result
+    }
+}
+
+/// [`configure`](super::configure), with what it finds in the record.
+pub(super) fn configure_recorded(options: &mut NativeOptions, record: &Record) -> Option<Choice> {
+    let asked = env::backends_from_env();
+    if asked.is_none() && env::is_set() {
+        record.line("WGPU_BACKEND names no backend this build has: ignored");
+    }
+    configure_for(options, Platform::CURRENT, asked, Dx12Compiler::from_env(), |options| {
+        record.line("Looking for DirectX 12 adapters");
+        let found = find_dx12(options).into_iter().map(|(info, found)| {
+            let limits = if found.meets_limits { "has" } else { "does not have" };
+            record.line(&format!("Found: {}; {limits} the limits the window needs", record::adapter(&info)));
+            found
+        });
+        found.collect()
+    })
+}
+
+/// One start that failed before the app existed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Attempt {
+    pub backends: Backends,
+    pub error: String,
+}
+
+/// The window never opened, for want of graphics.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Failure {
+    /// In the order they were made; never empty.
+    pub attempts: Vec<Attempt>,
+    /// `WGPU_BACKEND` chose the backends, so nothing else was tried.
+    pub chosen_by_user: bool,
+}
+
+/// [`Launch::run`] with the configuration and eframe passed in. The [`Failure`] comes with a
+/// graphics error from before the app existed, and with no other.
+pub(super) fn start<'app>(
+    app_name: &str,
+    mut options: NativeOptions,
+    creator: AppCreator<'app>,
+    configure: impl FnOnce(&mut NativeOptions) -> Option<Choice>,
+    mut open: impl FnMut(&str, NativeOptions, AppCreator<'app>) -> eframe::Result,
+    record: &Rc<Record>,
+) -> (eframe::Result, Option<Failure>) {
+    let choice = configure(&mut options);
+    let shader_compiler = match &options.wgpu_options.wgpu_setup {
+        WgpuSetup::CreateNew(create) if choice.is_some() => {
+            let compiler = record::compiler(&create.instance_descriptor.backend_options.dx12.shader_compiler);
+            format!("; DirectX 12 shader compiler: {compiler}")
+        }
+        _ => String::new(),
+    };
+    record.line(&format!("Backends: {}{shader_compiler}", record::chosen(choice.as_ref())));
+    let chosen_by_user = choice.as_ref().is_some_and(|choice| choice.basis == Basis::Override);
+    let mut second = choice.and_then(|choice| second_backends(&choice)).map(|backends| {
+        let window_hook = options.window_builder.take().map(|hook| Rc::new(RefCell::new(Some(WindowHook::Waiting(hook)))));
+        let mut again = options.clone();
+        options.window_builder = window_hook.as_ref().map(WindowHook::share);
+        again.window_builder = window_hook.as_ref().map(WindowHook::share);
+        set_backends(&mut again, backends);
+        again
+    });
+    // The app's creator waits here until a start gets as far as creating the app; one that fails
+    // before leaves it for the next.
+    let waiting = Rc::new(RefCell::new(Some(creator)));
+    let mut attempts = Vec::new();
+    loop {
+        let backends = instance_backends(&options);
+        let number = attempts.len() + 1;
+        record.line(&format!("Start {number}: {}", notice::names(backends)));
+        let (creator, opened) = (Rc::clone(&waiting), Rc::clone(record));
+        let result = open(
+            app_name,
+            options,
+            Box::new(move |cc| {
+                let by = cc.wgpu_render_state.as_ref().map(|state| format!(", drawn by {}", record::adapter(&state.adapter.get_info())));
+                opened.line(&format!("The window opened{}", by.unwrap_or_default()));
+                // Taken before it runs, so nothing of it is borrowed while the app is created.
+                let creator = creator.borrow_mut().take();
+                creator.ok_or("the app was already created")?(cc)
+            }),
+        );
+        let error = match &result {
+            Err(Error::Wgpu(error)) if waiting.borrow().is_some() => error.to_string(),
+            Err(error) => {
+                record.line(&ending(error));
+                return (result, None);
+            }
+            Ok(()) => return (result, None),
+        };
+        record.line(&format!("Start {number} failed: {error}"));
+        log::error!("graphics: the window did not open with {backends:?}: {error}");
+        attempts.push(Attempt { backends, error });
+        let Some(again) = second.take() else {
+            return (result, Some(Failure { attempts, chosen_by_user }));
+        };
+        options = again;
+        log::warn!("graphics: starting again with {:?}", instance_backends(&options));
+    }
+}
+
+/// What the record says of an error that is returned as it is. The app's own may name the person's
+/// files, so only its kind is kept.
+fn ending(error: &Error) -> String {
+    match error {
+        Error::AppCreation(_) => "Ended with an error of the app".into(),
+        error => format!("Ended with an error: {error}"),
+    }
+}
+
+/// What a second start would use. Nothing when `WGPU_BACKEND` chose, when both backends were in the
+/// first, or in a 32-bit build, whose DirectX 12 fails on every adapter.
+fn second_backends(choice: &Choice) -> Option<Backends> {
+    match choice.basis {
+        Basis::Override | Basis::NoDx12Graphics => None,
+        Basis::Probed(_) => fallback_backends(None, choice.backends),
+    }
+}
+
+/// The backends of the window's instance that this build has.
+fn instance_backends(options: &NativeOptions) -> Backends {
+    match &options.wgpu_options.wgpu_setup {
+        WgpuSetup::CreateNew(create) => create.instance_descriptor.backends & Instance::enabled_backend_features(),
+        WgpuSetup::Existing(_) => Backends::empty(),
+    }
+}
+
+/// The app's `window_builder` hook, for as many starts as there are. `NativeOptions::clone` drops
+/// it, and it can only be called once: the starts after the first get the window it built. eframe
+/// builds the same one for each, from the same options and the same saved state.
+///
+/// `event_loop_builder`, the other hook a clone drops, needs none of this: eframe spends it on the
+/// event loop of the first start and keeps that loop for the second. A first start that failed to
+/// build the loop is not a graphics error, and is not tried again.
+enum WindowHook {
+    Waiting(WindowBuilderHook),
+    Built(Box<ViewportBuilder>),
+}
+
+type WindowBuilderHook = Box<dyn FnOnce(ViewportBuilder) -> ViewportBuilder>;
+
+impl WindowHook {
+    fn share(shared: &Rc<RefCell<Option<Self>>>) -> WindowBuilderHook {
+        let shared = Rc::clone(shared);
+        Box::new(move |viewport| {
+            // Taken before it runs: nothing is borrowed inside the app's hook.
+            let hook = shared.borrow_mut().take();
+            let built = match hook {
+                Some(Self::Waiting(hook)) => hook(viewport),
+                Some(Self::Built(built)) => *built,
+                None => viewport,
+            };
+            *shared.borrow_mut() = Some(Self::Built(Box::new(built.clone())));
+            built
+        })
+    }
+}
