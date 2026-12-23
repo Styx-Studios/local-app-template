@@ -16,7 +16,7 @@ mod i18n;
 mod pickers;
 mod suite_entry;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, process::ExitCode};
 
 use app::LocalApp;
 use craft_platform::graphics::{FailureText, Launch};
@@ -46,7 +46,7 @@ The interface language follows the system's; the About window (Help menu) lets y
 one and checks for updates. Updates install from the GitHub releases of Styx-Studios/local-app-template.
 ";
 
-fn main() -> eframe::Result {
+fn main() -> ExitCode {
     // Windows: the update helper is a copy of this program started with `--finish-update`. Nothing
     // else runs in that mode, and nothing at all happens off Windows.
     if let Some(result) = craft_update::self_update::finish(&APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -59,11 +59,11 @@ fn main() -> eframe::Result {
         match arg.as_str() {
             "--version" => {
                 println!("{} {}", APP.id, env!("CARGO_PKG_VERSION"));
-                return Ok(());
+                return ExitCode::SUCCESS;
             }
             "-h" | "--help" => {
                 print!("{HELP}");
-                return Ok(());
+                return ExitCode::SUCCESS;
             }
             other => unknown.push(other.to_string()),
         }
@@ -89,13 +89,14 @@ fn main() -> eframe::Result {
     // The app sets its language when it is created; the message of a window that never opens needs
     // it before that.
     i18n::set_language(i18n::AUTO);
-    // On Windows: never Vulkan, OpenGL only where DirectX 12 has no usable GPU, a second start on the
-    // other one, and a message when nothing opens (see `craft_platform::graphics`). A born app with a
-    // control channel adds `.automated(control.is_some())`: no message box with nobody to close it.
+    // On Windows: never Vulkan, OpenGL only where DirectX 12 has no usable GPU, a second start when
+    // the first finds no graphics, and a message when nothing opens (see `craft_platform::graphics`). A
+    // born app with a control channel adds `.automated(control.is_some())`: no message box with nobody
+    // to close it.
     Launch::new(APP.name)
         .record_in(graphics_record())
         .failure_text(failure_text())
-        .run(options, Box::new(move |cc| Ok(Box::new(LocalApp::new(cc, frame)))))
+        .run_to_exit_code(options, Box::new(move |cc| Ok(Box::new(LocalApp::new(cc, frame)))))
 }
 
 /// What the person reads when no graphics could open the window, in the current language.
