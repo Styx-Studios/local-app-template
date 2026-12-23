@@ -911,6 +911,7 @@ dependencies = [
  "futures-lite",
  "log",
  "rfd",
+ "winapi-util",
  "zbus",
 ]
 

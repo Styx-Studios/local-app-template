@@ -883,6 +883,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
  "web-sys",
+ "winapi-util",
  "zbus",
 ]
 
