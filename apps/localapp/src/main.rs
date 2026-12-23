@@ -16,7 +16,10 @@ mod i18n;
 mod pickers;
 mod suite_entry;
 
+use std::path::PathBuf;
+
 use app::LocalApp;
+use craft_platform::graphics::{FailureText, Launch};
 use suite_entry::APP;
 
 /// Reverse-DNS app id: the Wayland app id, the `.desktop` file and the hicolor icon name. It must
@@ -82,11 +85,35 @@ fn main() -> eframe::Result {
         choice.frame(),
     );
     let frame = choice.into_frame();
-    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
-    // Before the window exists: on Windows, never Vulkan, and OpenGL only where DirectX 12 has no
-    // usable GPU (see `craft_platform::graphics`).
-    craft_platform::graphics::configure(&mut options);
-    eframe::run_native(APP.name, options, Box::new(move |cc| Ok(Box::new(LocalApp::new(cc, frame)))))
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    // The app sets its language when it is created; the message of a window that never opens needs
+    // it before that.
+    i18n::set_language(i18n::AUTO);
+    // On Windows: never Vulkan, OpenGL only where DirectX 12 has no usable GPU, a second start on the
+    // other one, and a message when nothing opens (see `craft_platform::graphics`). A born app with a
+    // control channel adds `.automated(control.is_some())`: no message box with nobody to close it.
+    Launch::new(APP.name)
+        .record_in(graphics_record())
+        .failure_text(failure_text())
+        .run(options, Box::new(move |cc| Ok(Box::new(LocalApp::new(cc, frame)))))
+}
+
+/// What the person reads when no graphics could open the window, in the current language.
+fn failure_text() -> FailureText {
+    FailureText::default().translated(|source| i18n::tr(source).to_owned())
+}
+
+/// The record of the last start's graphics, in the app's settings folder: the app has no log.
+fn graphics_record() -> Option<PathBuf> {
+    let settings = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::home_dir().map(|home| home.join("Library").join("Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::home_dir().map(|home| home.join(".config")))
+    };
+    // A relative folder would leave the file wherever the app was started from.
+    settings.filter(|folder| folder.is_absolute()).map(|folder| folder.join(APP.id).join("graphics.log"))
 }
 
 #[cfg(test)]
@@ -103,6 +130,27 @@ mod tests {
     fn help_documents_the_flags_the_parser_accepts() {
         for flag in ["-h", "--help", "--version"] {
             assert!(HELP.contains(flag), "{flag} is parsed but not documented");
+        }
+    }
+
+    #[test]
+    fn the_message_of_a_window_that_never_opens_is_translated() {
+        for (code, _) in i18n::languages() {
+            i18n::set_language(code);
+            let _ = FailureText::default().translated(|source| {
+                assert!(code == "en" || i18n::tr(source) != source, "{code}: no translation of {source:?}");
+                String::new()
+            });
+        }
+        i18n::set_language("pt-br");
+        assert_eq!(failure_text().title, "O {app} não abriu");
+        i18n::set_language(i18n::AUTO);
+    }
+
+    #[test]
+    fn the_graphics_record_is_in_the_apps_own_folder() {
+        if let Some(path) = graphics_record() {
+            assert!(path.is_absolute() && path.ends_with(std::path::Path::new(APP.id).join("graphics.log")), "{path:?}");
         }
     }
 }
