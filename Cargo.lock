@@ -910,6 +910,7 @@ dependencies = [
  "egui",
  "futures-lite",
  "log",
+ "rfd",
  "zbus",
 ]
 
