@@ -52,7 +52,8 @@ changing anything:** the rules below are the summary, not the whole.
   there, `scripts/vendor.ps1`). The template is where the local-libs crates are tested:
   `cargo xtask libs` (also part of `cargo xtask ci`; `nascer-app.ps1` removes it from a born app), which
   also runs the TLS fork's own tests with the lock kept in `libs/rustls-rustcrypto/Cargo.lock` and, on
-  Windows, the winit fork's tests and eframe's session-end ones (locks in `libs/winit` and `libs/egui`).
+  Windows, the winit fork's tests and eframe's (locks in `libs/winit` and `libs/egui`; a born app keeps
+  none of the three, nothing reads them there).
 - **Inherited crates the template dropped** (`craft-ui`, `craft-docpath`, `craft-atomic`, the
   `egui_system_font_provider` patch): README.md, "What the template does NOT bring", says which app to
   copy each from.
