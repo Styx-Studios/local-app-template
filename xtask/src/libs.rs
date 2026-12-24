@@ -36,7 +36,7 @@ pub fn run() -> Result<(), String> {
 ///   takes winit from its upstream's git, so the vendored one is given here.
 fn test_session_end() -> Result<(), String> {
     if !cfg!(windows) {
-        eprintln!("the session-end tests of the winit and eframe forks only run on Windows");
+        eprintln!("the tests of the winit and eframe forks only run on Windows");
         return Ok(());
     }
     test_fork("libs/winit/Cargo.toml", &["--lib", "--tests"])?;

@@ -27,7 +27,7 @@ consumer — see `docs/planos/plano-bibliotecas.md` (F10).
 
 The template is also where the `local-libs` crates are tested: `cargo xtask libs` (part of
 `cargo xtask ci`) runs their own tests, those of the TLS fork and, on Windows, those of the winit fork and
-of eframe's session end. `scripts/nascer-app.ps1` removes that step from a born app.
+of eframe. `scripts/nascer-app.ps1` removes that step from a born app.
 
 <!-- >>> template only -->
 The template also tests the shell of the release workflow's guard and publish steps against a fake `gh`:

@@ -151,9 +151,9 @@ if (Test-Path $xtaskLibs) {
   }
   Write-Output '  xtask: passo libs (testes do local-libs) removido; ele so roda no molde'
 }
-# Os locks proprios dos forks do TLS e do winit so servem aos testes deles no `xtask libs`: o app nascido
+# Os locks proprios dos forks do TLS, do winit e do egui so servem aos testes deles no `xtask libs`: o app nascido
 # compila os forks dentro do proprio workspace.
-foreach ($fork in 'rustls-rustcrypto', 'winit') {
+foreach ($fork in 'rustls-rustcrypto', 'winit', 'egui') {
   $forkLock = Join-Path $Root "libs\$fork\Cargo.lock"
   if (Test-Path $forkLock) {
     if (-not $DryRun) { Remove-Item $forkLock }
