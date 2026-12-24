@@ -23,20 +23,57 @@ pub const CRATES_ALL_FEATURES: &[&str] = &["craft-platform", "craft-i18n", "craf
 pub fn run() -> Result<(), String> {
     test(CRATES, &["--features", FEATURES])?;
     test(CRATES_ALL_FEATURES, &["--all-features"])?;
-    test_tls_fork()
+    test_tls_fork()?;
+    test_session_end()
+}
+
+/// The end of the Windows session (sign-out, shutdown) in the forks of winit (W45) and eframe (S2),
+/// each tested from its own workspace with the lock this template keeps for it. Only on Windows, the
+/// only system that reports it, where winit's own suite runs whole.
+/// - winit: a subprocess gets the two system messages in a hidden window of its own.
+/// - eframe: one save per phase, on disk before it returns, and no `App::on_exit`. With the glow
+///   renderer, the cheaper one to build; the code under test is common to both. The fork's manifest
+///   takes winit from its upstream's git, so the vendored one is given here.
+fn test_session_end() -> Result<(), String> {
+    if !cfg!(windows) {
+        eprintln!("the session-end tests of the winit and eframe forks only run on Windows");
+        return Ok(());
+    }
+    test_fork("libs/winit/Cargo.toml", &["--lib", "--tests"])?;
+    test_fork(
+        "libs/egui/Cargo.toml",
+        &[
+            "--config",
+            "patch.crates-io.winit.path='libs/winit'",
+            // The fork optimizes every dependency in dev builds; these tests gain nothing from it.
+            "--config",
+            "profile.dev.package.'*'.opt-level=0",
+            "-p",
+            "eframe",
+            "--lib",
+            "--no-default-features",
+            "--features",
+            "accesskit,default_fonts,glow,persistence",
+            "session_end",
+        ],
+    )
 }
 
 /// The suite's fork of `rustls-rustcrypto` (canonical tree in the local-libs `vendor/`): a workspace of
 /// its own, so its tests (the RSA known-answer vectors) run from its manifest, with the lock this
 /// template keeps for it (the apps' copies carry no lock: they build it inside their own).
 fn test_tls_fork() -> Result<(), String> {
-    let manifest = "libs/rustls-rustcrypto/Cargo.toml";
+    test_fork("libs/rustls-rustcrypto/Cargo.toml", &[])
+}
+
+fn test_fork(manifest: &str, args: &[&str]) -> Result<(), String> {
     let mut c = super::cargo();
     c.args(["test", "--locked", "--manifest-path", manifest]);
     if std::env::var_os("CARGO_TARGET_DIR").is_none() {
         c.arg("--target-dir").arg(super::root().join("target"));
     }
-    super::run(c, &format!("cargo test --locked --manifest-path {manifest}"))
+    c.args(args);
+    super::run(c, format!("cargo test --locked --manifest-path {manifest} {}", args.join(" ")).trim_end())
 }
 
 fn test(crates: &[&str], features: &[&str]) -> Result<(), String> {
