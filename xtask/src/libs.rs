@@ -53,7 +53,7 @@ fn test_session_end() -> Result<(), String> {
             "--lib",
             "--no-default-features",
             "--features",
-            "accesskit,default_fonts,glow,persistence",
+            "accesskit,default_fonts,glow,persistence,wgpu",
             "session_end",
         ],
     )
