@@ -134,10 +134,8 @@ mod tests {
     /// The copy of the app that tries the OpenGL driver runs `main` down to this line, so nothing may
     /// come before it: not a lock, a file or a look at the arguments.
     #[test]
-    fn main_begins_with_the_answer_to_the_opengl_probe() {
-        let (_, body) = include_str!("main.rs").split_once("fn main() -> ExitCode {").expect("the start of main");
-        let first = body.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//"));
-        assert_eq!(first, Some("let opengl = answer_opengl_probe();"));
+    fn main_answers_the_opengl_probe_first() {
+        assert_eq!(craft_platform::graphics::main_answers_first(include_str!("main.rs")), Ok(()));
     }
 
     #[test]
