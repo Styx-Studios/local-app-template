@@ -19,7 +19,7 @@ mod suite_entry;
 use std::{path::PathBuf, process::ExitCode};
 
 use app::LocalApp;
-use craft_platform::graphics::{FailureText, Launch};
+use craft_platform::graphics::{FailureText, Launch, answer_opengl_probe};
 use suite_entry::APP;
 
 /// Reverse-DNS app id: the Wayland app id, the `.desktop` file and the hicolor icon name. It must
@@ -47,6 +47,9 @@ one and checks for updates. Updates install from the GitHub releases of Styx-Stu
 ";
 
 fn main() -> ExitCode {
+    // First of all, before anything that has an effect. Windows: `Launch` may start a copy of this
+    // program just to see whether the OpenGL driver loads; in that copy this ends the process.
+    let opengl = answer_opengl_probe();
     // Windows: the update helper is a copy of this program started with `--finish-update`. Nothing
     // else runs in that mode, and nothing at all happens off Windows.
     if let Some(result) = craft_update::self_update::finish(&APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -89,11 +92,12 @@ fn main() -> ExitCode {
     // The app sets its language when it is created; the message of a window that never opens needs
     // it before that.
     i18n::set_language(i18n::AUTO);
-    // On Windows: never Vulkan, OpenGL only where DirectX 12 has no usable GPU, a second start when
-    // the first finds no graphics, and a message when nothing opens (see `craft_platform::graphics`). A
-    // born app with a control channel adds `.automated(control.is_some())`: no message box with nobody
-    // to close it.
+    // On Windows: never Vulkan, OpenGL only where DirectX 12 has no usable GPU and its driver
+    // loads in a copy of the app, a second start when the first finds no graphics, and a message when
+    // nothing opens (see `craft_platform::graphics`). A born app with a control channel adds
+    // `.automated(control.is_some())`: no message box with nobody to close it.
     Launch::new(APP.name)
+        .probe_opengl(opengl)
         .record_in(graphics_record())
         .failure_text(failure_text())
         .run_to_exit_code(options, Box::new(move |cc| Ok(Box::new(LocalApp::new(cc, frame)))))
@@ -125,6 +129,15 @@ mod tests {
     fn the_app_id_is_reverse_dns_and_matches_the_desktop_file_name() {
         assert_eq!(APP_ID, "com.localapp.app");
         assert_eq!(APP_ID, format!("com.{}.app", APP.id));
+    }
+
+    /// The copy of the app that tries the OpenGL driver runs `main` down to this line, so nothing may
+    /// come before it: not a lock, a file or a look at the arguments.
+    #[test]
+    fn main_begins_with_the_answer_to_the_opengl_probe() {
+        let (_, body) = include_str!("main.rs").split_once("fn main() -> ExitCode {").expect("the start of main");
+        let first = body.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//"));
+        assert_eq!(first, Some("let opengl = answer_opengl_probe();"));
     }
 
     #[test]
