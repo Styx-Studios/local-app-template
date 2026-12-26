@@ -24,7 +24,14 @@ pub fn run() -> Result<(), String> {
     test(CRATES, &["--features", FEATURES])?;
     test(CRATES_ALL_FEATURES, &["--all-features"])?;
     test_tls_fork()?;
+    test_text_edit_undo()?;
     test_session_end()
+}
+
+/// The undo history of a `TextEdit` in the fork of egui (S3): the text of one item must not come back
+/// in another.
+fn test_text_edit_undo() -> Result<(), String> {
+    test_egui_fork(&["-p", "egui", "--test", "text_edit_undo"])
 }
 
 /// The end of the Windows session (sign-out, shutdown) in the forks of winit (W45) and eframe (S2),
@@ -32,30 +39,27 @@ pub fn run() -> Result<(), String> {
 /// only system that reports it, where winit's own suite runs whole.
 /// - winit: a subprocess gets the two system messages in a hidden window of its own.
 /// - eframe: one save per phase, on disk before it returns, and no `App::on_exit`. With the glow
-///   renderer, the cheaper one to build; the code under test is common to both. The fork's manifest
-///   takes winit from its upstream's git, so the vendored one is given here.
+///   renderer, the cheaper one to build; the code under test is common to both.
 fn test_session_end() -> Result<(), String> {
     if !cfg!(windows) {
         eprintln!("the tests of the winit and eframe forks only run on Windows");
         return Ok(());
     }
     test_fork("libs/winit/Cargo.toml", &["--lib", "--tests"])?;
-    test_fork(
-        "libs/egui/Cargo.toml",
-        &[
-            "--config",
-            "patch.crates-io.winit.path='libs/winit'",
-            // The fork optimizes every dependency in dev builds; these tests gain nothing from it.
-            "--config",
-            "profile.dev.package.'*'.opt-level=0",
-            "-p",
-            "eframe",
-            "--lib",
-            "--no-default-features",
-            "--features",
-            "accesskit,default_fonts,glow,persistence,wgpu",
-        ],
-    )
+    test_egui_fork(&["-p", "eframe", "--lib", "--no-default-features", "--features", "accesskit,default_fonts,glow,persistence,wgpu"])
+}
+
+/// Tests of the egui fork. Its manifest takes winit from its upstream's git, so the vendored one is
+/// given here.
+fn test_egui_fork(args: &[&str]) -> Result<(), String> {
+    let config = [
+        "--config",
+        "patch.crates-io.winit.path='libs/winit'",
+        // The fork optimizes every dependency in dev builds; these tests gain nothing from it.
+        "--config",
+        "profile.dev.package.'*'.opt-level=0",
+    ];
+    test_fork("libs/egui/Cargo.toml", &[&config, args].concat())
 }
 
 /// The suite's fork of `rustls-rustcrypto` (canonical tree in the local-libs `vendor/`): a workspace of
