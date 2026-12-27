@@ -79,5 +79,11 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; Linux D-Bus stack (portal/accessibility)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; Linux D-Bus stack (portal/accessibility)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; Linux D-Bus stack (portal/accessibility)" },
+    # zbus 5 (Linux only): a peer can cut the app off a D-Bus bus with an unknown header field. Fixed in 6.9 alone,
+    # with no 5.x release, and accesskit_unix (the screen reader side of egui) still asks for 5. The apps talk to the
+    # session bus, where the peer is a program already running as the same user; on the system bus they only read
+    # the monitor's colour profile, with a deadline. It exposes no data: accessibility, theme, tray and the portal's
+    # dialogs stop until the app restarts. Goes away with zbus 6 in accesskit (AccessKit/accesskit#881).
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 denial of service by a local peer on Linux; no fixed 5.x, accesskit_unix needs 5" },
 # <<< common
 ]
