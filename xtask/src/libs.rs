@@ -24,14 +24,14 @@ pub fn run() -> Result<(), String> {
     test(CRATES, &["--features", FEATURES])?;
     test(CRATES_ALL_FEATURES, &["--all-features"])?;
     test_tls_fork()?;
-    test_text_edit_undo()?;
+    test_text_fields()?;
     test_session_end()
 }
 
-/// The undo history of a `TextEdit` in the fork of egui (S3): the text of one item must not come back
-/// in another.
-fn test_text_edit_undo() -> Result<(), String> {
-    test_egui_fork(&["-p", "egui", "--test", "text_edit_undo"])
+/// The text fields in the fork of egui. The undo history of a `TextEdit` (S3): the text of one item must
+/// not come back in another. The number of a `DragValue` (S4): seeing it rounded must not round it.
+fn test_text_fields() -> Result<(), String> {
+    test_egui_fork(&["-p", "egui", "--test", "text_edit_undo", "--test", "drag_value_text"])
 }
 
 /// The end of the Windows session (sign-out, shutdown) in the forks of winit (W45) and eframe (S2),
