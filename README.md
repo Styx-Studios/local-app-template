@@ -26,8 +26,8 @@ consumer — see `docs/planos/plano-bibliotecas.md` (F10).
 | Repository rules (deps/lock, commits, release, disk) | `AGENTS.md` |
 
 The template is also where the `local-libs` crates are tested: `cargo xtask libs` (part of
-`cargo xtask ci`) runs their own tests, those of the TLS fork and, on Windows, those of the winit fork and
-of eframe. `scripts/nascer-app.ps1` removes that step from a born app.
+`cargo xtask ci`) runs their own tests, those of the TLS fork, those of the egui fork's text fields and
+keyboard and, on Windows, those of the winit fork and of eframe. `scripts/nascer-app.ps1` removes that step from a born app.
 
 <!-- >>> template only -->
 The template also tests the shell of the release workflow's guard and publish steps against a fake `gh`:
