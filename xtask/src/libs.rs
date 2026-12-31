@@ -25,6 +25,7 @@ pub fn run() -> Result<(), String> {
     test(CRATES_ALL_FEATURES, &["--all-features"])?;
     test_tls_fork()?;
     test_text_fields()?;
+    test_input()?;
     test_session_end()
 }
 
@@ -32,6 +33,12 @@ pub fn run() -> Result<(), String> {
 /// not come back in another. The number of a `DragValue` (S4): seeing it rounded must not round it.
 fn test_text_fields() -> Result<(), String> {
     test_egui_fork(&["-p", "egui", "--test", "text_edit_undo", "--test", "drag_value_text"])
+}
+
+/// The keyboard and the clipboard in the fork's winit bridge: what a press, a held key and a release give the
+/// app, `Ctrl+V` above all (S5), which comes as what was pasted or as the key.
+fn test_input() -> Result<(), String> {
+    test_egui_fork(&["-p", "egui-winit", "--lib"])
 }
 
 /// The end of the Windows session (sign-out, shutdown) in the forks of winit (W45) and eframe (S2),
